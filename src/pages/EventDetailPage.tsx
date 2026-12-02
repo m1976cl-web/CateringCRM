@@ -529,6 +529,9 @@ export function EventDetailPage() {
         actions={
           !isNew && eventId ? (
             <>
+              <Link className="btn primary" to={`/eventos/${eventId}/hoja`}>
+                Hoja del día
+              </Link>
               <Link className="btn" to={`/eventos/nuevo?duplicar=${eventId}`}>
                 Duplicar
               </Link>
@@ -555,6 +558,15 @@ export function EventDetailPage() {
         <section className="panel" style={{ marginBottom: 16 }}>
           <h2 style={{ marginTop: 0 }}>Listo para el día</h2>
           <ul className="ops-checklist">
+            <li>
+              <span>
+                <strong>Hoja del día</strong>
+                <span className="meta"> Fecha, menú, alergias, packing y personal</span>
+              </span>
+              <Link className="btn" to={`/eventos/${eventId}/hoja`}>
+                Hoja del día
+              </Link>
+            </li>
             <li>
               <span>
                 <strong>Menú</strong>
@@ -663,7 +675,7 @@ export function EventDetailPage() {
             <li>
               <span>
                 <strong>Producción</strong>
-                <span className="meta"> Hoja para cocina / servicio</span>
+                <span className="meta"> Ingredientes de cada receta</span>
               </span>
               {menu.length ? (
                 <Link className="btn" to={`/eventos/${eventId}/produccion`}>
@@ -1174,7 +1186,7 @@ export function EventDetailPage() {
         <section>
           <h3 style={{ marginBottom: 8 }}>Lista de packing / montaje</h3>
           <p className="meta" style={{ marginTop: 0 }}>
-            Marca lo que ya está listo para cargar. Se imprime también en la hoja de producción.
+            Marca lo que ya está listo para cargar. Se imprime en la hoja del día y en la hoja de producción.
           </p>
           {packingItems.map((item, idx) => (
             <div key={item.id} className="inline-row" style={{ marginBottom: 8, alignItems: "center" }}>
