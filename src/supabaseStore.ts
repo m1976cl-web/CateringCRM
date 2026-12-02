@@ -806,22 +806,86 @@ async function loadCloudMovements(ingredientId?: number): Promise<StockMovement[
     (ingData as Array<{ id: number; name: string; unit: IngredientUnit }> | null ?? []).map((row) => [row.id, row]),
   );
   const titles = new Map((eventData ?? []).map((row) => [row.id, row.title]));
-  return rows.map((row) => {
-    const ing = ings.get(row.ingredient_id);
-    return {
-      id: row.id,
-      ingredientId: row.ingredient_id,
-      ingredientName: ing?.name ?? "Ingrediente",
-      unit: ing?.unit ?? "unidad",
-      qty: row.qty,
-      kind: row.kind,
-      note: row.note,
-      eventId: row.event_id,
-      eventTitle: row.event_id ? (titles.get(row.event_id) ?? null) : null,
-      purchaseOrderId: row.purchase_order_id,
-      createdAt: iso(row.created_at),
-    };
-  });
+  return rows.map((row) => mapCloudMovement(row, ings, titles));
+}
+
+type CloudMovementRow = {
+  id: number;
+  ingredient_id: number;
+  qty: number;
+  kind: StockMovementKind;
+  note: string | null;
+  event_id: number | null;
+  purchase_order_id: number | null;
+  created_at: string;
+};
+
+function mapCloudMovement(
+  row: CloudMovementRow,
+  ings: Map<number, { name: string; unit: IngredientUnit }>,
+  titles: Map<number, string>,
+): StockMovement {
+  const ing = ings.get(row.ingredient_id);
+  return {
+    id: row.id,
+    ingredientId: row.ingredient_id,
+    ingredientName: ing?.name ?? "Ingrediente",
+    unit: ing?.unit ?? "unidad",
+    qty: row.qty,
+    kind: row.kind,
+    note: row.note,
+    eventId: row.event_id,
+    eventTitle: row.event_id ? (titles.get(row.event_id) ?? null) : null,
+    purchaseOrderId: row.purchase_order_id,
+    createdAt: iso(row.created_at),
+  };
+}
+
+async function listAllCloudMovements(): Promise<StockMovement[]> {
+  const db = getSupabase();
+  const page = 1000;
+  const rows: CloudMovementRow[] = [];
+  for (let from = 0; ; from += page) {
+    const { data, error } = await db
+      .from("stock_movements")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .range(from, from + page - 1);
+    if (error) throw new Error(error.message);
+    const batch = (data as CloudMovementRow[] | null) ?? [];
+    rows.push(...batch);
+    if (batch.length < page) break;
+  }
+  if (!rows.length) return [];
+  const ingredientIds = [...new Set(rows.map((row) => row.ingredient_id))];
+  const eventIds = [...new Set(rows.map((row) => row.event_id).filter((id): id is number => id != null))];
+  const [{ data: ingData }, { data: eventData }] = await Promise.all([
+    db.from("ingredients").select("id, name, unit").in("id", ingredientIds),
+    eventIds.length
+      ? db.from("events").select("id, title").in("id", eventIds)
+      : Promise.resolve({ data: [] as Array<{ id: number; title: string }> }),
+  ]);
+  const ings = new Map(
+    (ingData as Array<{ id: number; name: string; unit: IngredientUnit }> | null ?? []).map((row) => [row.id, row]),
+  );
+  const titles = new Map((eventData ?? []).map((row) => [row.id, row.title]));
+  return rows.map((row) => mapCloudMovement(row, ings, titles));
+}
+
+async function listCloudShoppingLists(): Promise<ShoppingList[]> {
+  const db = getSupabase();
+  const page = 1000;
+  const lists: ShoppingListRow[] = [];
+  for (let from = 0; ; from += page) {
+    const { data, error } = await db.from("shopping_lists").select("*").range(from, from + page - 1);
+    if (error) throw new Error(error.message);
+    const batch = (data as ShoppingListRow[] | null) ?? [];
+    lists.push(...batch);
+    if (batch.length < page) break;
+  }
+  const out: ShoppingList[] = [];
+  for (const list of lists) out.push(await loadShoppingList(list));
+  return out;
 }
 
 export const cloud = {
@@ -2079,6 +2143,51 @@ export const cloud = {
     const updated = (await loadCloudOrders(order.eventId ?? undefined)).find((row) => row.id === id);
     if (!updated) fail("Orden no encontrada");
     return updated;
+  },
+
+  async exportSnapshot(): Promise<Record<string, unknown>> {
+    const [
+      clients,
+      suppliers,
+      ingredients,
+      recipes,
+      summaries,
+      quotes,
+      purchaseOrders,
+      teamUsers,
+      shoppingLists,
+      stockMovements,
+    ] = await Promise.all([
+      cloud.listClients(),
+      cloud.listSuppliers(),
+      cloud.listIngredients(),
+      cloud.listRecipes(),
+      cloud.listEvents(),
+      cloud.listQuotes(),
+      cloud.listPurchaseOrders(),
+      cloud.authListUsers(),
+      listCloudShoppingLists(),
+      listAllCloudMovements(),
+    ]);
+    const events = [];
+    for (const summary of summaries) events.push(await cloud.getEvent(summary.id));
+    return {
+      clients,
+      suppliers,
+      ingredients,
+      recipes,
+      events,
+      quotes,
+      shoppingLists,
+      purchaseOrders,
+      stockMovements,
+      teamUsers,
+      teamSessions: [],
+      teamRecovery: null,
+      ingredientPrices: [],
+      payments: [],
+      seq: {},
+    };
   },
 
   async cancelPurchaseOrder(id: number): Promise<PurchaseOrder> {
