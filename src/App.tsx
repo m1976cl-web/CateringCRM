@@ -14,6 +14,7 @@ import { QuotesPage } from "./pages/QuotesPage";
 import { QuotePrintPage } from "./pages/QuotePrintPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { ProductionPage } from "./pages/ProductionPage";
+import { DaySheetPage } from "./pages/DaySheetPage";
 import { CollectionsPage } from "./pages/CollectionsPage";
 import { PublicQuotePage } from "./pages/PublicQuotePage";
 
@@ -24,6 +25,7 @@ export default function App() {
       <Route element={<AuthenticatedApp />}>
         <Route path="/cotizaciones/:id/imprimir" element={<QuotePrintPage />} />
         <Route path="/eventos/:id/produccion" element={<ProductionPage />} />
+        <Route path="/eventos/:id/hoja" element={<DaySheetPage />} />
         <Route element={<LayoutShell />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/clientes" element={<ClientsPage />} />
