@@ -5,6 +5,7 @@ import { isDemoUserEmail } from "../../shared/demoLogin";
 import { canEditClients, canEditQuotes, TEAM_ROLE_LABELS } from "../../shared/roles";
 import { useAuth } from "./AuthGate";
 import { onOfflineFallback, resetOfflineFallbackFlag } from "../offlineBanner";
+import { BackupReminder } from "./BackupReminder";
 import { InstallButton } from "./InstallButton";
 
 const operationLinks = [
@@ -150,6 +151,8 @@ export function Layout({ children }: { children: ReactNode }) {
           Los datos no se comparten entre celulares. Conectá la nube en Ajustes para el equipo.
         </div>
       ) : null}
+
+      <BackupReminder />
 
       {offlineBanner ? (
         <div className="banner banner-danger" role="alert">
