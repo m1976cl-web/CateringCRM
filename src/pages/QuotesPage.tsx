@@ -25,6 +25,7 @@ import { whatsappPhoneUrl, whatsappTextUrl } from "../whatsapp";
 import { publicQuoteUrl } from "../publicQuote";
 import { useAuth } from "../components/AuthGate";
 import { clearFieldValidity, onFieldInvalid, scrollToId } from "../formValidity";
+import { COPY_CREATED_NOTICE } from "../../shared/duplicate";
 import {
   FLOW_COPY,
   canAutofillQuoteFromEvent,
@@ -111,6 +112,7 @@ export function QuotesPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [prefillDone, setPrefillDone] = useState(false);
   const [query, setQuery] = useState("");
@@ -259,19 +261,25 @@ export function QuotesPage() {
     }
   }
 
-  function duplicateQuote(q: QuoteSummary) {
-    setEditingId(null);
-    setEventId(String(q.eventId));
-    setQuoteNumber(nextQuoteNumber(quotes));
-    setQuoteDate(toDatetimeLocal(new Date()));
-    setStatus("borrador");
-    setNotes(q.notes ?? "");
-    setPayments(q.payments?.length ? q.payments.map((p) => ({ ...p, id: undefined })) : []);
-    setFoodCost(q.foodCost ?? 0);
-    setItems(q.items.length ? q.items.map((i) => ({ ...i })) : [blankItem()]);
-    setDueDate(q.dueDate ? toDatetimeLocal(q.dueDate) : "");
-    setValidUntil(addCalendarDays(new Date(), settings.quoteValidityDays || 15));
-    scrollToId("quote-form");
+  async function duplicateSavedQuote(id: number) {
+    if (duplicating) return;
+    setDuplicating(true);
+    setError("");
+    setLinkMsg("");
+    try {
+      const created = await api.copyQuote(id);
+      const list = await load({ silent: true });
+      const row = list.find((quote) => quote.id === created.id) ?? created;
+      startEdit(row);
+      setSaveMsg(COPY_CREATED_NOTICE);
+      scrollToId("quote-feedback");
+    } catch (err) {
+      setSaveMsg("");
+      setError(err instanceof Error ? err.message : FLOW_COPY.quoteDuplicateFail);
+      scrollToId("quote-feedback");
+    } finally {
+      setDuplicating(false);
+    }
   }
 
   async function fillFromEventId(id: number) {
@@ -734,9 +742,20 @@ export function QuotesPage() {
               {saving ? "Guardando…" : "Guardar cotización"}
             </button>
             {editingId ? (
-              <button type="button" className="btn ghost" onClick={() => reset()}>
-                Cancelar
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn"
+                  title={FLOW_COPY.quoteDuplicate}
+                  disabled={saving || duplicating}
+                  onClick={() => void duplicateSavedQuote(editingId)}
+                >
+                  Duplicar
+                </button>
+                <button type="button" className="btn ghost" onClick={() => reset()}>
+                  Cancelar
+                </button>
+              </>
             ) : null}
           </div>
         </form>
@@ -822,7 +841,8 @@ export function QuotesPage() {
                       type="button"
                       className="btn"
                       title={FLOW_COPY.quoteDuplicate}
-                      onClick={() => duplicateQuote(q)}
+                      disabled={duplicating}
+                      onClick={() => void duplicateSavedQuote(q.id)}
                     >
                       Duplicar
                     </button>

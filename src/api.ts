@@ -339,6 +339,11 @@ function authRoute<Args extends unknown[], T>(
   };
 }
 
+function rejectDuplicate<T>(id: number): Promise<T> {
+  if (!Number.isFinite(id)) return Promise.reject(new Error("No se pudo duplicar"));
+  return Promise.reject(new Error("Duplicar está disponible en este dispositivo"));
+}
+
 function route<Args extends unknown[], T>(
   cloudFn: (...args: Args) => Promise<T>,
   remoteFn: (...args: Args) => Promise<T>,
@@ -638,6 +643,9 @@ export const api = {
   ),
   deleteQuote: route(cloud.deleteQuote, remote.deleteQuote, (id) => local.deleteQuote(id)),
   duplicateQuote: route(cloud.duplicateQuote, remote.duplicateQuote, (id) => local.duplicateQuote(id)),
+  duplicateEvent: (id: number) =>
+    usingSupabase() ? rejectDuplicate<EventDetail>(id) : local.duplicateEvent(id),
+  copyQuote: (id: number) => (usingSupabase() ? rejectDuplicate<QuoteDetail>(id) : local.copyQuote(id)),
   getPublicQuote: async (token: string) => {
     const t = decodeURIComponent(String(token ?? "")).trim();
     try {

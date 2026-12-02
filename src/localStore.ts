@@ -30,6 +30,7 @@ import {
   normalizeRole,
   type TeamRole,
 } from "../shared/roles";
+import { duplicateEvent, duplicateQuote } from "../shared/duplicate";
 import { isQuoteOfferOpen, resolveValidUntil } from "../shared/quoteOffer";
 import { isQuoteSuperseded } from "../shared/quoteHistory";
 import { buildReadiness } from "../shared/eventReadiness";
@@ -247,7 +248,9 @@ function read(): Store {
       allergenTags: parseDietaryTags(r.allergenTags),
     }));
     parsed.teamUsers = parsed.teamUsers.map((u) => ({ ...u, role: normalizeRole(u.role) }));
-    const hadMissingToken = ((JSON.parse(raw) as Store).quotes ?? []).some((q) => !q.publicToken);
+    const hadMissingToken = ((JSON.parse(raw) as Store).quotes ?? []).some((q) =>
+      needsGeneratedPublicToken(q.publicToken),
+    );
     if (hadMissingToken) write(parsed);
     return parsed;
   } catch {
@@ -267,6 +270,52 @@ function nextId(store: Store, table: string): number {
 
 function nowIso(): string {
   return new Date().toISOString();
+}
+
+/** null es “sin enlace”. Un valor ausente o vacío es una cotización antigua y recibe token. */
+function needsGeneratedPublicToken(token: string | null | undefined): boolean {
+  return token !== null && !String(token ?? "").trim();
+}
+
+function publicTokenForStore(token: string | null | undefined): string | null {
+  if (!needsGeneratedPublicToken(token)) return token ?? null;
+  return randomToken().slice(0, 32);
+}
+
+function insertEventCopy(store: Store, source: Store["events"][number], now: string) {
+  const draft = duplicateEvent(source);
+  const row = {
+    id: nextId(store, "events"),
+    ...draft,
+    recipes: draft.recipes.map((recipe, index) => ({
+      id: index + 1,
+      recipeId: recipe.recipeId,
+      serviceType: recipe.serviceType,
+      portions: recipe.portions,
+    })),
+    createdAt: now,
+    updatedAt: now,
+  };
+  store.events.push(row);
+  return row;
+}
+
+function insertQuoteCopy(
+  store: Store,
+  source: Store["quotes"][number],
+  eventId: number,
+  now: string,
+) {
+  const draft = duplicateQuote(source, eventId);
+  const row = {
+    ...draft,
+    id: nextId(store, "quotes"),
+    payments: [] as QuotePayment[],
+    createdAt: now,
+    updatedAt: now,
+  };
+  store.quotes.push(row);
+  return row;
 }
 
 function normalizeStoredQuote(q: Store["quotes"][number]): Store["quotes"][number] {
@@ -292,7 +341,7 @@ function normalizeStoredQuote(q: Store["quotes"][number]): Store["quotes"][numbe
     depositAmount: sumPayments(payments),
     version: q.version ?? 1,
     parentQuoteId: q.parentQuoteId ?? null,
-    publicToken: q.publicToken || randomToken().slice(0, 32),
+    publicToken: publicTokenForStore(q.publicToken),
     dueDate: q.dueDate ?? null,
     validUntil: q.validUntil ?? null,
     lastContactedAt: q.lastContactedAt ?? null,
@@ -1245,6 +1294,35 @@ export const local = {
     store.quotes = store.quotes.filter((q) => q.id !== id);
     write(store);
     return { ok: true };
+  },
+  async duplicateEvent(id: number) {
+    const store = read();
+    const source = store.events.find((event) => event.id === id);
+    if (!source) fail("Evento no encontrado");
+    const session = store.teamUsers.length === 0 ? null : await localSessionUser(store);
+    const allowQuotes =
+      store.teamUsers.length === 0 || (session != null && canEditQuotes(session.role));
+    const now = nowIso();
+    const quotes = store.quotes.filter((quote) => quote.eventId === source.id);
+    const eventRow = insertEventCopy(store, source, now);
+    if (allowQuotes) {
+      for (const quote of quotes) insertQuoteCopy(store, quote, eventRow.id, now);
+    }
+    write(store);
+    return eventDetail(store, eventRow);
+  },
+  async copyQuote(id: number) {
+    const store = read();
+    await assertCan(store, canEditQuotes);
+    const source = store.quotes.find((quote) => quote.id === id);
+    if (!source) fail("Cotización no encontrada");
+    const event = store.events.find((row) => row.id === source.eventId);
+    if (!event) fail("Debes vincular la cotización a un evento");
+    const now = nowIso();
+    const eventRow = insertEventCopy(store, event, now);
+    const quoteRow = insertQuoteCopy(store, source, eventRow.id, now);
+    write(store);
+    return quoteDetail(store, quoteRow);
   },
   async duplicateQuote(id: number) {
     const store = read();
