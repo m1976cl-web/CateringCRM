@@ -987,6 +987,112 @@ table.data th {
   color: #444;
 }
 
+.quote-sheet {
+  page: quote-a4;
+  max-width: 210mm;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+  background: #fff;
+  color: #111;
+  box-shadow: 0 10px 30px rgba(40, 50, 30, 0.08);
+}
+
+.quote-sheet h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.8rem;
+  color: #111;
+}
+
+.quote-sheet h2 {
+  margin: 0 0 6px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #444;
+}
+
+.quote-sheet section {
+  margin-top: 22px;
+}
+
+.quote-sheet p {
+  margin: 0 0 4px;
+}
+
+.quote-kicker {
+  margin: 0 0 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #555;
+}
+
+.quote-sheet-meta {
+  text-align: right;
+}
+
+.quote-sheet-hint {
+  margin-top: 0;
+}
+
+.quote-sheet-table {
+  margin-top: 28px;
+}
+
+.quote-sheet-table .num,
+.quote-sheet-totals .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.quote-sheet-totals {
+  margin: 16px 0 0 auto;
+  width: min(320px, 100%);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 16px;
+  align-items: baseline;
+}
+
+.quote-sheet-totals > :nth-child(even) {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.quote-sheet-totals .grand {
+  font-size: 1.15rem;
+}
+
+.quote-sheet-payments {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.quote-sheet-text {
+  white-space: pre-wrap;
+}
+
+@page quote-a4 {
+  size: A4;
+  margin: 14mm;
+}
+
+@media (max-width: 640px) {
+  .quote-sheet-meta {
+    text-align: left;
+  }
+}
+
+@media (min-width: 800px) {
+  .quote-sheet {
+    margin: 24px auto;
+    padding: 16mm 14mm 20mm;
+  }
+}
+
 .banner {
   border-radius: 12px;
   padding: 10px 14px;
@@ -1089,15 +1195,23 @@ table.data th {
 }
 
 @media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
   body {
     background: #fff;
   }
-  .print-actions {
+  .print-actions,
+  .quote-sheet-hint {
     display: none !important;
   }
-  .print-page {
+  .print-page,
+  .quote-sheet {
     padding: 0;
+    margin: 0;
     max-width: none;
+    box-shadow: none;
   }
   .topbar,
   .banner:not(.banner-danger),
