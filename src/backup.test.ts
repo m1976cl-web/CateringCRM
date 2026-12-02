@@ -246,6 +246,54 @@ describe("restoreBackupJson", () => {
   });
 });
 
+describe("campos de la cotización", () => {
+  it("exporta y restaura la cotización completa, incluidos abonos y vigencia", () => {
+    const quote = {
+      id: 4,
+      eventId: 1,
+      quoteNumber: "COT-2026-004",
+      quoteDate: EXPORTED_AT,
+      items: [{ description: "Cena de prueba", quantity: 2, unitPrice: 10000 }],
+      total: 20000,
+      notes: "Incluye postre",
+      status: "enviada",
+      depositAmount: 5000,
+      foodCost: 8000,
+      payments: [
+        { id: 8, amount: 5000, paidAt: EXPORTED_AT, method: "transferencia", notes: "Anticipo" },
+      ],
+      version: 2,
+      parentQuoteId: 3,
+      publicToken: "enlace-publico",
+      dueDate: EXPORTED_AT,
+      validUntil: EXPORTED_AT,
+      lastContactedAt: EXPORTED_AT,
+      createdAt: EXPORTED_AT,
+      updatedAt: EXPORTED_AT,
+    };
+    const collections = fixtureCollections();
+    collections.quotes = [quote];
+    const json = serializeBackup(collections, EXPORTED_AT);
+    const parsed = JSON.parse(json) as { collections: BackupCollections };
+    expect(parsed.collections.quotes).toEqual([quote]);
+    expect(parsed.collections.payments).toEqual([
+      {
+        id: 8,
+        amount: 5000,
+        paidAt: EXPORTED_AT,
+        method: "transferencia",
+        notes: "Anticipo",
+        quoteId: 4,
+      },
+    ]);
+
+    const storage = new MemoryStorage();
+    seedDevice(storage, emptyCollections());
+    expect(restoreBackupJson(json, storage)).toEqual({ ok: true });
+    expect(readBackupCollections(storage).quotes).toEqual([quote]);
+  });
+});
+
 describe("secretos y respaldo de la API", () => {
   it("exporta e importa sin hashes, tokens, códigos ni claves", () => {
     const storage = new MemoryStorage();
