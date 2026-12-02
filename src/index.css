@@ -1107,6 +1107,17 @@ table.data th {
   color: #8a5a12;
 }
 
+.banner p {
+  margin: 0;
+}
+
+.banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 .banner-danger {
   background: rgba(180, 35, 24, 0.1);
   border: 1px solid rgba(180, 35, 24, 0.3);

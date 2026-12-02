@@ -18,7 +18,14 @@ import type {
   ShoppingListStatus,
   SupplierInput,
 } from "../shared/types";
-import { readBackupCollections, restoreBackupJson, serializeBackup } from "./backup";
+import {
+  collectionsHaveBusinessData,
+  normalizeBackupCollections,
+  readBackupCollections,
+  readStoredCompanySettings,
+  restoreBackupJson,
+  serializeBackup,
+} from "./backup";
 import { local } from "./localStore";
 import { notifyOfflineFallback } from "./offlineBanner";
 import type { PublicQuoteView } from "./publicQuote";
@@ -296,8 +303,8 @@ export function canClearAllData(): boolean {
   return usingSupabase() || STATIC_ONLY;
 }
 
-/** El JSON de respaldo cubre el localStorage de este dispositivo. */
-export function localBackupApplies(mode: DataMode = getDataMode()): boolean {
+/** Restaurar un archivo reemplaza el localStorage. En nube o servidor no se hace. */
+export function canRestoreBackup(mode: DataMode = getDataMode()): boolean {
   return mode === "static";
 }
 
@@ -715,14 +722,45 @@ export const api = {
     );
   },
 
-  exportLocalBackup: (): string =>
-    serializeBackup(readBackupCollections(localStorage), new Date().toISOString()),
+  exportBackup: async (): Promise<string> => {
+    const collections = await loadActiveBackupCollections();
+    return serializeBackup(collections, new Date().toISOString());
+  },
   importLocalBackup: (json: string): { ok: boolean } => {
     const result = restoreBackupJson(json, localStorage);
     if (!result.ok) throw new Error(result.error);
     return { ok: true };
   },
 };
+
+async function loadActiveBackupCollections() {
+  const companySettings = readStoredCompanySettings(localStorage);
+  if (getDataMode() === "static") {
+    const collections = readBackupCollections(localStorage);
+    collections.companySettings = companySettings;
+    return collections;
+  }
+  if (getDataMode() === "supabase") {
+    return normalizeBackupCollections(await cloud.exportSnapshot(), companySettings);
+  }
+  const remoteCollections = await request<unknown>("/api/backup");
+  return normalizeBackupCollections(remoteCollections, companySettings);
+}
+
+export async function hasBackupData(): Promise<boolean> {
+  if (getDataMode() === "static") {
+    try {
+      return collectionsHaveBusinessData(readBackupCollections(localStorage));
+    } catch {
+      return false;
+    }
+  }
+  try {
+    return !(await api.isEmpty());
+  } catch {
+    return false;
+  }
+}
 
 export function formatDate(value: string | Date): string {
   const d = typeof value === "string" ? new Date(value) : value;
