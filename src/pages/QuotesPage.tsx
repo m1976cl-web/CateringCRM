@@ -17,12 +17,18 @@ import { QuoteBadge } from "../components/StatusBadge";
 import { SearchBar } from "../components/SearchBar";
 import { estimateFoodCost } from "../../shared/shopping";
 import { matchesQuery } from "../search";
-import { loadCompanySettings, quoteTaxBreakdown } from "../settings";
+import { loadCompanySettings, quoteTaxBreakdown, type CompanySettings } from "../settings";
 import { quoteMoney } from "../quoteDisplay";
 import { nextQuoteNumber } from "../quotes";
 import { sumPayments } from "../../shared/quoteLifecycle";
-import { whatsappPhoneUrl, whatsappTextUrl } from "../whatsapp";
 import { publicQuoteUrl } from "../publicQuote";
+import {
+  clientQuotePaid,
+  clientQuoteTotals,
+  formatQuoteDateTime,
+  quoteWhatsappHref,
+  whatsappQuoteMessage,
+} from "../../shared/quoteClientShare";
 import { useAuth } from "../components/AuthGate";
 import { clearFieldValidity, onFieldInvalid, scrollToId } from "../formValidity";
 import { COPY_CREATED_NOTICE } from "../../shared/duplicate";
@@ -60,38 +66,25 @@ function blankPayment(amount = 0): QuotePaymentInput {
   };
 }
 
-function whatsappQuoteUrl(q: {
-  quoteNumber: string | null;
-  id: number;
-  clientName: string;
-  clientPhone?: string | null;
-  eventTitle: string;
-  total: number;
-  iva: number;
-  ivaRate: number;
-  grandTotal: number;
-  deposit: number;
-  balance: number;
-  items: QuoteItem[];
-}): string {
-  const lines = [
-    `Cotización ${q.quoteNumber || `#${q.id}`}`,
-    `Cliente: ${q.clientName}`,
-    `Evento: ${q.eventTitle}`,
-    "",
-    ...q.items.map(
-      (i) => `• ${i.description}: ${i.quantity} × ${formatMoney(i.unitPrice)}`,
-    ),
-    "",
-    `Neto: ${formatMoney(q.total)}`,
-    ...(q.iva > 0 ? [`IVA ${q.ivaRate}%: ${formatMoney(q.iva)}`] : []),
-    `Total: ${formatMoney(q.grandTotal)}`,
-    ...(q.deposit > 0
-      ? [`Pagado: ${formatMoney(q.deposit)}`, `Saldo: ${formatMoney(q.balance)}`]
-      : []),
-  ];
-  const text = lines.join("\n");
-  return whatsappPhoneUrl(q.clientPhone ?? "", text) ?? whatsappTextUrl(text);
+function quoteShareHref(
+  q: QuoteSummary,
+  eventDate: string | null | undefined,
+  settings: CompanySettings,
+): string {
+  const totals = clientQuoteTotals(q.total, clientQuotePaid(q), {
+    addIva: settings.addIva,
+    ivaRate: settings.ivaRate,
+  });
+  const text = whatsappQuoteMessage({
+    clientName: q.clientName,
+    companyName: settings.companyName,
+    eventTitle: q.eventTitle,
+    eventDateLabel: formatQuoteDateTime(eventDate),
+    total: totals.total,
+    balance: totals.balance,
+    publicUrl: q.publicToken ? publicQuoteUrl(q.publicToken) : null,
+  });
+  return quoteWhatsappHref(q.clientPhone, text);
 }
 
 export function QuotesPage() {
@@ -134,6 +127,10 @@ export function QuotesPage() {
         matchesQuery(query, q.quoteNumber, q.clientName, q.eventTitle, q.status),
       ),
     [quotes, query],
+  );
+  const editingQuote = useMemo(
+    () => (editingId == null ? null : quotes.find((q) => q.id === editingId) ?? null),
+    [editingId, quotes],
   );
   const quoteEmpty = emptyListCopy(
     Boolean(query.trim()),
@@ -329,7 +326,6 @@ export function QuotesPage() {
           ? `Servicios: ${ev.services.map((s) => SERVICE_TYPE_LABELS[s]).join(", ")}`
           : null,
         ev.dietaryRestrictions ? `Restricciones: ${ev.dietaryRestrictions}` : null,
-        foodCost > 0 ? `Costo ingredientes estimado: ${formatMoney(foodCost)}` : null,
       ]
         .filter(Boolean)
         .join("\n"),
@@ -462,6 +458,30 @@ export function QuotesPage() {
           }}
         >
           <h2>{editingId ? "Editar cotización" : "Nueva cotización"}</h2>
+          {editingQuote ? (
+            <>
+              <div className="form-actions">
+                <Link className="btn" to={`/cotizaciones/${editingQuote.id}/imprimir`}>
+                  Ver para imprimir / PDF
+                </Link>
+                <a
+                  className="btn"
+                  href={quoteShareHref(
+                    editingQuote,
+                    events.find((ev) => ev.id === editingQuote.eventId)?.eventDate,
+                    settings,
+                  )}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Enviar por WhatsApp
+                </a>
+              </div>
+              <p className="meta">Estos botones usan la cotización guardada.</p>
+            </>
+          ) : (
+            <p className="meta">Guarda la cotización para imprimirla o enviarla por WhatsApp.</p>
+          )}
           <FormField
             label="Evento *"
             hint={events.length > 0 ? FLOW_COPY.quoteEventHint : undefined}
@@ -803,24 +823,21 @@ export function QuotesPage() {
                     <button type="button" className="btn primary" onClick={() => startEdit(q)}>
                       Editar
                     </button>
+                    <Link className="btn" to={`/cotizaciones/${q.id}/imprimir`}>
+                      Ver para imprimir / PDF
+                    </Link>
                     <a
                       className="btn"
-                      href={whatsappQuoteUrl({
-                        ...q,
-                        iva: rowMoney.iva,
-                        ivaRate: rowMoney.ivaRate,
-                        grandTotal: rowMoney.total,
-                        deposit: rowMoney.deposit,
-                        balance: rowMoney.balance,
-                      })}
+                      href={quoteShareHref(
+                        q,
+                        events.find((ev) => ev.id === q.eventId)?.eventDate,
+                        settings,
+                      )}
                       target="_blank"
                       rel="noreferrer"
                     >
-                      WhatsApp
+                      Enviar por WhatsApp
                     </a>
-                    <Link className="btn" to={`/cotizaciones/${q.id}/imprimir`}>
-                      Imprimir / PDF
-                    </Link>
                     <button type="button" className="btn" onClick={() => void copyPublicLink(q)}>
                       Copiar enlace
                     </button>

@@ -1,12 +1,35 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, formatDate, formatMoney, type QuoteDetail } from "../api";
+import { api, type QuoteDetail } from "../api";
+import { useAuth } from "../components/AuthGate";
+import { publicQuoteUrl } from "../publicQuote";
 import { loadCompanySettings } from "../settings";
-import { quoteMoney } from "../quoteDisplay";
-import { PAYMENT_METHOD_LABELS, QUOTE_STATUS_LABELS } from "../../shared/types";
-import { calendarDay } from "../../shared/quoteOffer";
+import { canEditQuotes } from "../../shared/roles";
+import {
+  buildClientQuoteDocument,
+  formatClp,
+  quoteWhatsappHref,
+  whatsappQuoteMessage,
+  type ClientQuoteDocument,
+} from "../../shared/quoteClientShare";
 
 export function QuotePrintPage() {
+  const { user } = useAuth();
+  if (!canEditQuotes(user.role)) {
+    return (
+      <div className="empty" style={{ margin: 24 }}>
+        <h2>Cotización</h2>
+        <p>Tu rol de cocina no ve cotizaciones.</p>
+        <Link className="btn" to="/">
+          Volver al inicio
+        </Link>
+      </div>
+    );
+  }
+  return <QuotePrintSheet />;
+}
+
+function QuotePrintSheet() {
   const { id } = useParams();
   const [quote, setQuote] = useState<QuoteDetail | null>(null);
   const [error, setError] = useState("");
@@ -30,167 +53,176 @@ export function QuotePrintPage() {
   if (error) return <div className="error-box" style={{ margin: 24 }}>{error}</div>;
   if (!quote) return <div className="loading">Cargando cotización…</div>;
 
-  const validUntil = quote.validUntil
-    ? new Date(`${calendarDay(quote.validUntil)}T12:00:00`)
-    : (() => {
-        const fallback = new Date(quote.quoteDate);
-        fallback.setDate(fallback.getDate() + (settings.quoteValidityDays || 15));
-        return fallback;
-      })();
-  const tax = quoteMoney(quote, settings);
+  const doc = buildClientQuoteDocument({
+    id: quote.id,
+    quoteNumber: quote.quoteNumber,
+    quoteDate: quote.quoteDate,
+    version: quote.version,
+    validUntil: quote.validUntil,
+    items: quote.items,
+    total: quote.total,
+    notes: quote.notes,
+    payments: quote.payments,
+    depositAmount: quote.depositAmount,
+    foodCost: quote.foodCost,
+    eventTitle: quote.eventTitle,
+    eventDate: quote.eventDate,
+    location: quote.location,
+    attendees: quote.attendees,
+    clientName: quote.clientName,
+    clientCompany: quote.clientCompany,
+    clientPhone: quote.clientPhone,
+    clientEmail: quote.clientEmail,
+    companyName: settings.companyName,
+    companyPhone: settings.phone,
+    companyEmail: settings.email,
+    companyAddress: settings.address,
+    conditions: settings.quoteNotes,
+    addIva: settings.addIva,
+    ivaRate: settings.ivaRate,
+  });
+  const message = whatsappQuoteMessage({
+    clientName: quote.clientName,
+    companyName: settings.companyName,
+    eventTitle: quote.eventTitle,
+    eventDateLabel: doc.eventDateLabel,
+    total: doc.totals.total,
+    balance: doc.totals.balance,
+    publicUrl: quote.publicToken ? publicQuoteUrl(quote.publicToken) : null,
+  });
+  const whatsappHref = quoteWhatsappHref(quote.clientPhone, message);
 
   return (
-    <div className="print-page">
+    <div className="print-page quote-sheet">
       <div className="print-actions">
         <button type="button" className="btn primary" onClick={() => window.print()}>
           Imprimir / Guardar PDF
         </button>
+        <a className="btn" href={whatsappHref} target="_blank" rel="noreferrer">
+          Enviar por WhatsApp
+        </a>
         <Link className="btn" to="/cotizaciones">
           Volver
         </Link>
       </div>
+      <p className="meta quote-sheet-hint">
+        En el diálogo del navegador, elige Imprimir y luego Guardar como PDF.
+      </p>
+      <QuoteSheet doc={doc} />
+    </div>
+  );
+}
 
+function money(value: number | null): string {
+  return value == null ? "—" : formatClp(value);
+}
+
+function QuoteSheet({ doc }: { doc: ClientQuoteDocument }) {
+  return (
+    <article>
       <header className="print-header">
         <div>
-          <h1 style={{ margin: 0, fontFamily: "Fraunces, Georgia, serif" }}>
-            {settings.companyName || "Cotización"}
-          </h1>
-          <p className="print-company-meta">
-            {[settings.phone, settings.email, settings.address].filter(Boolean).join(" · ")}
-          </p>
+          {doc.companyName ? <p className="quote-kicker">Cotización</p> : null}
+          <h1>{doc.companyName ?? "Cotización"}</h1>
+          {doc.companyMeta ? <p className="print-company-meta">{doc.companyMeta}</p> : null}
         </div>
-        <div style={{ textAlign: "right" }}>
+        <div className="quote-sheet-meta">
           <div>
-            <strong>{quote.quoteNumber || `#${quote.id}`}</strong>
+            <strong>{doc.quoteNumberLabel}</strong>
           </div>
-          <div>{formatDate(quote.quoteDate)}</div>
-          <div>Válida hasta {validUntil.toLocaleDateString("es-CL")}</div>
-          <div>{QUOTE_STATUS_LABELS[quote.status]}</div>
+          <div>Versión {doc.versionLabel}</div>
+          <div>Fecha de la cotización: {doc.quoteDateLabel}</div>
+          {doc.validUntilLabel ? <div>Válida hasta {doc.validUntilLabel}</div> : null}
         </div>
       </header>
 
-      <section style={{ marginTop: 28 }}>
-        <h3 style={{ marginBottom: 6 }}>Cliente</h3>
-        <div>{quote.clientName}</div>
-        {quote.clientCompany ? <div>{quote.clientCompany}</div> : null}
-        {quote.clientPhone ? <div>{quote.clientPhone}</div> : null}
-        {quote.clientEmail ? <div>{quote.clientEmail}</div> : null}
+      <section>
+        <h2>Cliente</h2>
+        <p>{doc.clientName}</p>
+        <p>Empresa: {doc.clientCompany}</p>
+        <p>Teléfono: {doc.clientPhone}</p>
+        <p>Correo: {doc.clientEmail}</p>
       </section>
 
-      <section style={{ marginTop: 20 }}>
-        <h3 style={{ marginBottom: 6 }}>Evento</h3>
-        <div>{quote.eventTitle}</div>
-        <div>{formatDate(quote.eventDate)}</div>
-        <div>{quote.attendees} asistentes</div>
-        {quote.location ? <div>{quote.location}</div> : null}
+      <section>
+        <h2>Evento</h2>
+        <p>{doc.eventTitle}</p>
+        <p>Fecha: {doc.eventDateLabel}</p>
+        <p>Recinto: {doc.locationLabel}</p>
+        <p>Asistentes: {doc.attendeesLabel}</p>
       </section>
 
-      <table className="data" style={{ marginTop: 28 }}>
+      <table className="data quote-sheet-table">
         <thead>
           <tr>
             <th>Descripción</th>
-            <th>Cant.</th>
-            <th>Precio</th>
-            <th>Subtotal</th>
+            <th className="num">Cant.</th>
+            <th className="num">Precio unitario</th>
+            <th className="num">Subtotal</th>
           </tr>
         </thead>
         <tbody>
-          {quote.items.map((item, idx) => (
-            <tr key={idx}>
-              <td>{item.description}</td>
-              <td>{item.quantity}</td>
-              <td>{formatMoney(item.unitPrice)}</td>
-              <td>{formatMoney(item.quantity * item.unitPrice)}</td>
+          {doc.lines.length === 0 ? (
+            <tr>
+              <td colSpan={4}>—</td>
             </tr>
-          ))}
+          ) : (
+            doc.lines.map((line, index) => (
+              <tr key={`${line.description}-${index}`}>
+                <td>{line.description}</td>
+                <td className="num">{line.quantityLabel}</td>
+                <td className="num">{money(line.unitPrice)}</td>
+                <td className="num">{money(line.subtotal)}</td>
+              </tr>
+            ))
+          )}
         </tbody>
       </table>
 
-      {tax.addIva ? (
-        <div className="quote-totals">
-          <span>Neto: {formatMoney(tax.net)}</span>
-          <span>
-            IVA {tax.ivaRate}%: {formatMoney(tax.iva)}
-          </span>
-          <p style={{ textAlign: "right", fontSize: "1.25rem", margin: 0 }}>
-            <strong>Total: {formatMoney(tax.total)}</strong>
-          </p>
-          {tax.foodCost > 0 ? (
-            <span>
-              Costo ingredientes: {formatMoney(tax.foodCost)} · Margen: {formatMoney(tax.margin)}
-              {tax.marginPct != null ? ` (${tax.marginPct}%)` : ""}
-            </span>
-          ) : null}
-          {quote.payments?.length ? (
-            <div style={{ width: "100%" }}>
-              <h3 style={{ marginBottom: 6 }}>Pagos</h3>
-              <ul style={{ margin: 0, paddingLeft: 18 }}>
-                {quote.payments.map((p) => (
-                  <li key={p.id}>
-                    {formatDate(p.paidAt)} · {PAYMENT_METHOD_LABELS[p.method]} · {formatMoney(p.amount)}
-                    {p.notes ? ` — ${p.notes}` : ""}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {tax.deposit > 0 ? (
-            <>
-              <span>Pagado: {formatMoney(tax.deposit)}</span>
-              <p style={{ textAlign: "right", fontSize: "1.1rem", margin: 0 }}>
-                <strong>Saldo: {formatMoney(tax.balance)}</strong>
-              </p>
-            </>
-          ) : null}
-        </div>
-      ) : (
-        <div className="quote-totals">
-          <p style={{ textAlign: "right", fontSize: "1.25rem", margin: 0 }}>
-            <strong>Total: {formatMoney(quote.total)}</strong>
-          </p>
-          {tax.foodCost > 0 ? (
-            <span>
-              Costo ingredientes: {formatMoney(tax.foodCost)} · Margen: {formatMoney(tax.margin)}
-              {tax.marginPct != null ? ` (${tax.marginPct}%)` : ""}
-            </span>
-          ) : null}
-          {quote.payments?.length ? (
-            <div style={{ width: "100%" }}>
-              <h3 style={{ marginBottom: 6 }}>Pagos</h3>
-              <ul style={{ margin: 0, paddingLeft: 18 }}>
-                {quote.payments.map((p) => (
-                  <li key={p.id}>
-                    {formatDate(p.paidAt)} · {PAYMENT_METHOD_LABELS[p.method]} · {formatMoney(p.amount)}
-                    {p.notes ? ` — ${p.notes}` : ""}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {tax.deposit > 0 ? (
-            <>
-              <span>Pagado: {formatMoney(tax.deposit)}</span>
-              <p style={{ textAlign: "right", fontSize: "1.1rem", margin: 0 }}>
-                <strong>Saldo: {formatMoney(tax.balance)}</strong>
-              </p>
-            </>
-          ) : null}
-        </div>
-      )}
+      <section className="quote-sheet-totals" aria-label="Totales">
+        {doc.totals.addIva ? (
+          <>
+            <span>Neto</span>
+            <span>{formatClp(doc.totals.net)}</span>
+            <span>IVA {doc.totals.ivaRate}%</span>
+            <span>{formatClp(doc.totals.iva)}</span>
+          </>
+        ) : null}
+        <span className="grand">Total</span>
+        <strong className="grand">{formatClp(doc.totals.total)}</strong>
+        <span>Abonos recibidos</span>
+        <strong>{formatClp(doc.totals.deposit)}</strong>
+        <span className="grand">Saldo pendiente</span>
+        <strong className="grand">{formatClp(doc.totals.balance)}</strong>
+      </section>
 
-      {quote.notes ? (
-        <section style={{ marginTop: 24 }}>
-          <h3>Notas</h3>
-          <p style={{ whiteSpace: "pre-wrap" }}>{quote.notes}</p>
+      {doc.payments.length > 0 ? (
+        <section>
+          <h2>Abonos</h2>
+          <ul className="quote-sheet-payments">
+            {doc.payments.map((payment, index) => (
+              <li key={`${payment.when}-${index}`}>
+                {payment.when} · {payment.method} · {money(payment.amount)}
+                {payment.notes ? ` — ${payment.notes}` : ""}
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
 
-      {settings.quoteNotes ? (
+      {doc.notes ? (
+        <section>
+          <h2>Notas</h2>
+          <p className="quote-sheet-text">{doc.notes}</p>
+        </section>
+      ) : null}
+
+      {doc.conditions ? (
         <section className="print-terms">
-          <h3>Condiciones</h3>
-          <p style={{ whiteSpace: "pre-wrap" }}>{settings.quoteNotes}</p>
+          <h2>Condiciones</h2>
+          <p className="quote-sheet-text">{doc.conditions}</p>
         </section>
       ) : null}
-    </div>
+    </article>
   );
 }
