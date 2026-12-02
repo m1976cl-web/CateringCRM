@@ -2,13 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import {
   api,
   canClearAllData,
+  canRestoreBackup,
   formatDate,
   getDataMode,
   getDataModeLabel,
-  localBackupApplies,
   type AuthUser,
 } from "../api";
-import { describeRestore, readBackupCollections, validateBackup, type BackupCollections } from "../backup";
+import {
+  describeRestore,
+  readBackupCollections,
+  recordBackupDownloaded,
+  validateBackup,
+  type BackupCollections,
+} from "../backup";
 import { setSessionToken } from "../session";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useAuth } from "../components/AuthGate";
@@ -142,11 +148,6 @@ export function SettingsPage() {
   }
 
   function backupAllowed(): boolean {
-    if (!localBackupApplies()) {
-      setError("Este respaldo solo aplica a los datos de este dispositivo.");
-      setMsg("");
-      return false;
-    }
     if (!canUsers) {
       setError("Solo administración puede descargar o restaurar el respaldo.");
       setMsg("");
@@ -155,18 +156,27 @@ export function SettingsPage() {
     return true;
   }
 
-  function downloadBackup() {
+  function saveBackupFile(json: string, safety: boolean) {
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const day = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = safety
+      ? `cateringcrm-respaldo-seguridad-${day}.json`
+      : `cateringcrm-respaldo-${day}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    recordBackupDownloaded(localStorage, new Date().toISOString());
+  }
+
+  async function downloadBackup() {
     if (!backupAllowed()) return;
     try {
-      const json = api.exportLocalBackup();
-      const blob = new Blob([json], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `cateringcrm-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      setMsg("Respaldo descargado.");
+      saveBackupFile(await api.exportBackup(), false);
+      setMsg("Respaldo descargado. Guárdalo en un lugar seguro.");
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo descargar el respaldo");
@@ -175,6 +185,11 @@ export function SettingsPage() {
   }
 
   async function onRestoreFile(file: File) {
+    if (!canRestoreBackup(mode)) {
+      setError("Restaurar solo está disponible cuando los datos están en este dispositivo.");
+      setMsg("");
+      return;
+    }
     if (!backupAllowed()) return;
     try {
       const text = await file.text();
@@ -208,13 +223,16 @@ export function SettingsPage() {
     }
   }
 
-  function confirmRestore() {
-    if (!pendingRestore || !backupAllowed()) return;
+  async function confirmRestore() {
+    const pending = pendingRestore;
+    if (!pending || !canRestoreBackup(mode) || !backupAllowed()) return;
+    setPendingRestore(null);
     try {
-      api.importLocalBackup(pendingRestore.raw);
+      const safety = await api.exportBackup();
+      saveBackupFile(safety, true);
+      api.importLocalBackup(pending.raw);
       window.location.reload();
     } catch (e) {
-      setPendingRestore(null);
       setError(e instanceof Error ? e.message : "No se pudo restaurar");
       setMsg("");
     }
@@ -571,35 +589,50 @@ export function SettingsPage() {
 
         <section className="panel">
           <h2>Respaldo</h2>
-          {localBackupApplies(mode) ? (
-            canUsers ? (
-              <>
-                <p className="meta">Archivo JSON con los datos de este dispositivo.</p>
-                <div className="form-actions">
-                  <button type="button" className="btn" onClick={downloadBackup}>
-                    Descargar respaldo
-                  </button>
+          {canUsers ? (
+            <>
+              <p className="meta">
+                Descarga un archivo con clientes, eventos, recetas, ingredientes, proveedores,
+                cotizaciones, abonos, stock y compras. No incluye contraseñas ni claves de la nube.
+              </p>
+              <div className="form-actions">
+                <button type="button" className="btn" onClick={() => void downloadBackup()}>
+                  Descargar respaldo
+                </button>
+                {canRestoreBackup(mode) ? (
                   <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
                     Restaurar respaldo
                   </button>
-                  <input
-                    ref={fileRef}
-                    type="file"
-                    accept="application/json,.json"
-                    hidden
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) void onRestoreFile(f);
-                      e.target.value = "";
-                    }}
-                  />
-                </div>
-              </>
-            ) : (
-              <p className="meta">Solo administración puede descargar o restaurar el respaldo.</p>
-            )
+                ) : null}
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="application/json,.json"
+                  hidden
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void onRestoreFile(f);
+                    e.target.value = "";
+                  }}
+                />
+              </div>
+              {canRestoreBackup(mode) ? (
+                <p className="meta" style={{ marginTop: 12 }}>
+                  Al restaurar te mostramos cuántos registros trae el archivo y pedimos confirmación.
+                  Antes se descarga una copia de lo que hay ahora, porque el archivo reemplaza los
+                  datos de este dispositivo. Las contraseñas no cambian.
+                </p>
+              ) : (
+                <p className="meta" style={{ marginTop: 12 }}>
+                  Restaurar un archivo solo está disponible cuando los datos viven en este
+                  dispositivo. En la nube o en el servidor, cargar un archivo podría dejar los datos
+                  del equipo a medias si algo falla. Descarga el respaldo para guardarlo. Para
+                  recuperarlo, abre la app sin nube y usa Restaurar.
+                </p>
+              )}
+            </>
           ) : (
-            <p className="meta">Este respaldo solo aplica a los datos de este dispositivo.</p>
+            <p className="meta">Solo administración puede descargar o restaurar el respaldo.</p>
           )}
           {!canClearAllData() ? (
             <p className="meta" style={{ marginTop: 12 }}>
