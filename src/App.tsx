@@ -1,7 +1,7 @@
 import { NavLink, Outlet, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { AuthGate } from "./components/AuthGate";
-import { HomePage } from "./pages/HomePage";
+import { WeekCoverPage } from "./pages/WeekCoverPage";
 import { ClientsPage } from "./pages/ClientsPage";
 import { EventsPage } from "./pages/EventsPage";
 import { EventDetailPage } from "./pages/EventDetailPage";
@@ -27,7 +27,7 @@ export default function App() {
         <Route path="/eventos/:id/produccion" element={<ProductionPage />} />
         <Route path="/eventos/:id/hoja" element={<DaySheetPage />} />
         <Route element={<LayoutShell />}>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<WeekCoverPage />} />
           <Route path="/clientes" element={<ClientsPage />} />
           <Route path="/eventos" element={<EventsPage />} />
           <Route path="/eventos/nuevo" element={<EventDetailPage />} />
