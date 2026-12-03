@@ -14,37 +14,15 @@ import { useAuth } from "../components/AuthGate";
 import { canEditPrices } from "../../shared/roles";
 import { PURCHASE_ORDER_STATUS_LABELS } from "../../shared/procurement";
 import { SERVICE_TYPE_LABELS } from "../../shared/types";
-import { whatsappPhoneUrl, whatsappTextUrl } from "../whatsapp";
 import { FLOW_COPY, shoppingPendingLine } from "../../shared/flowUsability";
-
-function shoppingText(
-  title: string,
-  items: ShoppingList["items"],
-  supplierName?: string,
-): string {
-  return [
-    "Lista de compras",
-    title,
-    supplierName && supplierName !== "Sin proveedor" ? `Proveedor: ${supplierName}` : "",
-    "",
-    ...items.map(
-      (i) => `${i.purchased ? "☑" : "☐"} ${i.quantity} ${i.unit} ${i.name}`,
-    ),
-  ]
-    .filter((line) => line !== "")
-    .join("\n");
-}
-
-function supplierWhatsApp(
-  suppliers: Supplier[],
-  supplierId: number | null,
-  text: string,
-): string {
-  const phone = supplierId
-    ? suppliers.find((s) => s.id === supplierId)?.phone
-    : undefined;
-  return (phone ? whatsappPhoneUrl(phone, text) : null) ?? whatsappTextUrl(text);
-}
+import {
+  buildShoppingShare,
+  groupShoppingItems,
+  shoppingShareText,
+  shoppingWhatsappHref,
+  supplierSharePhone,
+  type ShoppingShareSheet,
+} from "../../shared/shoppingShare";
 
 export function ShoppingPage() {
   const { user } = useAuth();
@@ -60,6 +38,7 @@ export function ShoppingPage() {
   const [busy, setBusy] = useState(false);
   const [emptyMenu, setEmptyMenu] = useState(false);
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
+  const [printMode, setPrintMode] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -130,20 +109,11 @@ export function ShoppingPage() {
     };
   }, [selectedId]);
 
-  const grouped = useMemo(() => {
-    const map = new Map<
-      string,
-      { name: string; supplierId: number | null; items: ShoppingList["items"] }
-    >();
-    for (const item of list?.items ?? []) {
-      const key = item.supplierId != null ? String(item.supplierId) : "none";
-      const name = item.supplierName ?? "Sin proveedor";
-      const arr = map.get(key);
-      if (arr) arr.items.push(item);
-      else map.set(key, { name, supplierId: item.supplierId, items: [item] });
-    }
-    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, "es"));
+  useEffect(() => {
+    if (!list) setPrintMode(false);
   }, [list]);
+
+  const grouped = useMemo(() => (list ? groupShoppingItems(list.items) : []), [list]);
 
   const remaining = list?.items.filter((i) => !i.purchased).length ?? 0;
   const estimate = useMemo(() => {
@@ -155,6 +125,11 @@ export function ShoppingPage() {
   }, [list]);
 
   const selectedEvent = events.find((e) => String(e.id) === selectedId);
+  const share = useMemo(
+    () => (list ? buildShoppingShare({ title: selectedEvent?.title ?? "", items: list.items }) : null),
+    [list, selectedEvent],
+  );
+  const listTitle = selectedEvent?.title ?? "";
 
   const serviceSummary = useMemo(() => {
     if (!selectedEvent) return "";
@@ -274,23 +249,32 @@ export function ShoppingPage() {
   const orderTotal = (order: PurchaseOrder) =>
     order.items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
 
+  if (printMode && share) {
+    return (
+      <ShoppingPrintView
+        eventDate={selectedEvent?.eventDate}
+        sheet={share}
+        onBack={() => setPrintMode(false)}
+      />
+    );
+  }
+
   return (
-    <div>
+    <>
+    <div className="shopping-screen">
       <PageHeader
         title="Lista de compras"
         subtitle="Sale del menú del evento, ya escalada a las porciones de cada receta."
         actions={
           <div className="page-actions">
-            {list && list.items.length > 0 ? (
+            {list && share ? (
               <>
-                <button type="button" className="btn" onClick={() => window.print()}>
+                <button type="button" className="btn" onClick={() => setPrintMode(true)}>
                   Imprimir
                 </button>
                 <a
                   className="btn"
-                  href={whatsappTextUrl(
-                    shoppingText(selectedEvent?.title ?? "", list.items),
-                  )}
+                  href={shoppingWhatsappHref(null, shoppingShareText({ title: listTitle, items: list.items }))}
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -387,17 +371,27 @@ export function ShoppingPage() {
               {formatDate(list.generatedAt)}
             </p>
             {grouped.map((group) => {
-              const text = shoppingText(
-                selectedEvent?.title ?? "",
-                group.items,
-                group.name,
+              const text = shoppingShareText(
+                { title: listTitle, items: list.items },
+                { supplierId: group.supplierId },
               );
-              const wa = supplierWhatsApp(suppliers, group.supplierId, text);
+              const phone = supplierSharePhone(suppliers, group.supplierId);
+              const wa = shoppingWhatsappHref(phone, text);
               return (
               <section key={group.supplierId ?? "none"} className="panel">
                 <div className="page-header" style={{ marginBottom: 8 }}>
                   <h2 style={{ margin: 0 }}>{group.name}</h2>
-                  <a className="btn" href={wa} target="_blank" rel="noreferrer">
+                  <a
+                    className="btn"
+                    href={wa}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={
+                      phone
+                        ? `Enviar por WhatsApp a ${group.name}`
+                        : `Enviar por WhatsApp la parte de ${group.name}`
+                    }
+                  >
                     WhatsApp
                   </a>
                 </div>
@@ -523,6 +517,82 @@ export function ShoppingPage() {
         </section>
       ) : null}
     </div>
+    {share ? (
+      <div className="shopping-print-only print-page day-sheet shopping-sheet" aria-hidden="true">
+        <ShoppingPrintBody eventDate={selectedEvent?.eventDate} sheet={share} />
+      </div>
+    ) : null}
+    </>
+  );
+}
+
+function ShoppingPrintView({
+  eventDate,
+  sheet,
+  onBack,
+}: {
+  eventDate?: string | null;
+  sheet: ShoppingShareSheet;
+  onBack: () => void;
+}) {
+  return (
+    <div className="print-page day-sheet shopping-sheet">
+      <div className="print-actions">
+        <button type="button" className="btn primary" onClick={() => window.print()}>
+          Imprimir
+        </button>
+        <button type="button" className="btn" onClick={onBack}>
+          Volver a la lista
+        </button>
+      </div>
+      <ShoppingPrintBody eventDate={eventDate} sheet={sheet} />
+    </div>
+  );
+}
+
+function ShoppingPrintBody({
+  eventDate,
+  sheet,
+}: {
+  eventDate?: string | null;
+  sheet: ShoppingShareSheet;
+}) {
+  return (
+    <>
+      <header className="day-sheet-head">
+        <p className="day-sheet-kicker">Lista de compras</p>
+        <h1>{sheet.title}</h1>
+        {eventDate ? <p className="day-sheet-date">{formatDate(eventDate)}</p> : null}
+        <p className="day-sheet-lead">Agrupada por proveedor. Sin precios.</p>
+      </header>
+      {sheet.empty ? (
+        <p className="day-sheet-note">{sheet.emptyLabel}</p>
+      ) : (
+        sheet.groups.map((group) => (
+          <section key={group.supplierId ?? "none"} className="day-sheet-block">
+            <h2>{group.name}</h2>
+            <table className="data">
+              <thead>
+                <tr>
+                  <th>Ítem</th>
+                  <th>Cantidad</th>
+                  <th>Unidad</th>
+                </tr>
+              </thead>
+              <tbody>
+                {group.lines.map((line, index) => (
+                  <tr key={`${line.name}-${line.unit}-${index}`}>
+                    <td>{line.name}</td>
+                    <td>{line.quantityLabel}</td>
+                    <td>{line.unit}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        ))
+      )}
+    </>
   );
 }
 

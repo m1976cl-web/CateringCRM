@@ -69,6 +69,14 @@ textarea {
   background: linear-gradient(180deg, rgba(243, 239, 230, 0.95), rgba(243, 239, 230, 0.75));
 }
 
+.topbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
 @media (min-width: 861px) {
   .topbar {
     flex-wrap: nowrap;
@@ -84,14 +92,6 @@ textarea {
     flex: 1;
     justify-content: flex-end;
   }
-}
-
-.topbar-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
 }
 
 .topbar-actions {
@@ -1284,6 +1284,25 @@ table.data th {
   .day-sheet-date {
     margin: 0 0 2pt;
   }
+  .shopping-screen {
+    display: none !important;
+  }
+  .shopping-print-only {
+    display: block !important;
+  }
+  .shopping-sheet,
+  .shopping-sheet * {
+    color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  .shopping-sheet {
+    background: #fff !important;
+  }
+  .shopping-sheet section,
+  .shopping-sheet tr {
+    break-inside: avoid;
+  }
 }
 
 .day-sheet {
@@ -1473,4 +1492,21 @@ table.data th {
   .day-sheet .print-actions .btn {
     width: 100%;
   }
+}
+
+.shopping-print-only {
+  display: none;
+}
+
+.shopping-sheet.day-sheet {
+  min-height: 0;
+}
+
+.shopping-sheet section {
+  margin-top: 18px;
+}
+
+.shopping-sheet table.data th,
+.shopping-sheet table.data td {
+  color: #111;
 }
