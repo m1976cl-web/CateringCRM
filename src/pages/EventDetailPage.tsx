@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   api,
   formatDate,
@@ -16,6 +16,7 @@ import { FormField } from "../components/FormField";
 import { PageHeader } from "../components/EmptyState";
 import { QuoteBadge } from "../components/StatusBadge";
 import { clearFieldValidity, onFieldInvalid, scrollToId } from "../formValidity";
+import { COPY_CREATED_NOTICE } from "../../shared/duplicate";
 import { FLOW_COPY } from "../../shared/flowUsability";
 import { recipeFitsService } from "../../shared/recipeMeta";
 import { estimateFoodCost } from "../../shared/shopping";
@@ -75,9 +76,14 @@ function nextMenuKey() {
 export function EventDetailPage() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
+  const routeLocation = useLocation();
   const isNew = !id || id === "nuevo";
   const eventId = isNew ? null : Number(id);
   const navigate = useNavigate();
+  const copyNotice =
+    (routeLocation.state as { notice?: string } | null)?.notice === COPY_CREATED_NOTICE
+      ? COPY_CREATED_NOTICE
+      : "";
 
   const [clients, setClients] = useState<Client[]>([]);
   const [recipes, setRecipes] = useState<Recipe[]>([]);
@@ -104,8 +110,14 @@ export function EventDetailPage() {
   const [menu, setMenu] = useState<MenuRow[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [loading, setLoading] = useState(!isNew || Boolean(searchParams.get("duplicar")));
+  const [loading, setLoading] = useState(!isNew);
+  const [trackedEventId, setTrackedEventId] = useState(eventId);
+  if (trackedEventId !== eventId) {
+    setTrackedEventId(eventId);
+    if (!isNew) setLoading(true);
+  }
   const [saving, setSaving] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
   const [askDelete, setAskDelete] = useState(false);
   const [askUnpaid, setAskUnpaid] = useState(false);
   const [pendingAction, setPendingAction] = useState<"save" | "shopping" | "series" | null>(null);
@@ -126,11 +138,15 @@ export function EventDetailPage() {
   }
 
   const fechaParam = searchParams.get("fecha");
-  const duplicarParam = searchParams.get("duplicar");
   const clienteParam = searchParams.get("cliente");
 
   useEffect(() => {
+    setNotice(copyNotice);
+  }, [copyNotice, eventId]);
+
+  useEffect(() => {
     let alive = true;
+    if (!isNew) setLoading(true);
     (async () => {
       try {
         const [c, r, ings] = await Promise.all([
@@ -143,49 +159,12 @@ export function EventDetailPage() {
         setRecipes(r);
         setIngredients(ings);
         const fecha = fechaParam;
-        const duplicarId = Number(duplicarParam || 0);
         if (isNew) {
           if (fecha && /^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
             setEventDate(`${fecha}T12:00`);
           }
           if (clienteParam && /^\d+$/.test(clienteParam)) {
             setClientId(clienteParam);
-          }
-          if (duplicarId) {
-            const ev = await api.getEvent(duplicarId);
-            if (!alive) return;
-            setTitle(`${ev.title} (copia)`);
-            setClientId(String(ev.clientId));
-            setLocation(ev.location ?? "");
-            setAttendees(ev.attendees);
-            setStatus("borrador");
-            setServices(ev.services);
-            setDietary(ev.dietaryRestrictions ?? "");
-            setDietaryTags(ev.dietaryTags ?? []);
-            setSetupTime(ev.setupTime ?? "");
-            setServiceTime(ev.serviceTime ?? "");
-            setEndTime(ev.endTime ?? "");
-            setVenueContact(ev.venueContact ?? "");
-            setVenuePhone(ev.venuePhone ?? "");
-            setPackingItems(ev.packingItems?.length ? ev.packingItems : defaultPackingItems());
-            setExpenses(ev.expenses ?? []);
-            setStaff(ev.staff ?? []);
-            setNotes(ev.notes ?? "");
-            setEstimatedCost(ev.estimatedCost != null ? String(ev.estimatedCost) : "");
-            setMenu(
-              ev.recipes.map((x) => ({
-                key: nextMenuKey(),
-                recipeId: x.recipeId,
-                serviceType: x.serviceType,
-                portions: x.portions,
-                syncAttendees: x.portions === ev.attendees,
-              })),
-            );
-            if (!(fecha && /^\d{4}-\d{2}-\d{2}$/.test(fecha))) {
-              const next = new Date(ev.eventDate);
-              next.setDate(next.getDate() + 7);
-              setEventDate(toDatetimeLocal(next));
-            }
           }
         } else if (eventId) {
           const ev = await api.getEvent(eventId);
@@ -231,7 +210,7 @@ export function EventDetailPage() {
     return () => {
       alive = false;
     };
-  }, [eventId, isNew, fechaParam, duplicarParam, clienteParam]);
+  }, [eventId, isNew, fechaParam, clienteParam]);
 
   function setAttendeesAndSync(n: number) {
     const value = Math.max(1, n);
@@ -502,6 +481,20 @@ export function EventDetailPage() {
     }
   }
 
+  async function onDuplicate() {
+    if (!eventId || duplicating) return;
+    setDuplicating(true);
+    setError("");
+    try {
+      const created = await api.duplicateEvent(eventId);
+      navigate(`/eventos/${created.id}`, { state: { notice: COPY_CREATED_NOTICE } });
+    } catch (err) {
+      reportError(err instanceof Error ? err.message : FLOW_COPY.eventDuplicateFail);
+    } finally {
+      setDuplicating(false);
+    }
+  }
+
   useEffect(() => {
     if (!eventId || isNew) {
       setEventQuotes([]);
@@ -532,9 +525,15 @@ export function EventDetailPage() {
               <Link className="btn primary" to={`/eventos/${eventId}/hoja`}>
                 Hoja del día
               </Link>
-              <Link className="btn" to={`/eventos/nuevo?duplicar=${eventId}`}>
-                Duplicar
-              </Link>
+              <button
+                type="button"
+                className="btn"
+                title={FLOW_COPY.eventDuplicate}
+                disabled={duplicating || saving}
+                onClick={() => void onDuplicate()}
+              >
+                {duplicating ? "Duplicando…" : "Duplicar"}
+              </button>
               <Link className="btn" to={`/compras/${eventId}`}>
                 Ver compras
               </Link>
@@ -1410,9 +1409,15 @@ export function EventDetailPage() {
             Volver
           </Link>
           {!isNew && eventId ? (
-            <Link className="btn" to={`/eventos/nuevo?duplicar=${eventId}`}>
-              Duplicar para otra fecha
-            </Link>
+            <button
+              type="button"
+              className="btn"
+              title={FLOW_COPY.eventDuplicate}
+              disabled={duplicating || saving}
+              onClick={() => void onDuplicate()}
+            >
+              {duplicating ? "Duplicando…" : "Duplicar"}
+            </button>
           ) : null}
           {!isNew && repeatKind ? (
             <button

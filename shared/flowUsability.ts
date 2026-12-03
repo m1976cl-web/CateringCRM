@@ -17,7 +17,11 @@ export const FLOW_COPY = {
   quoteEventHint: "Si la cotización está en blanco, al elegir el evento se copian el ítem y las notas.",
   quoteNoEvents: "Todavía no hay eventos.",
   quoteVersion: "Guarda otra versión en borrador. Esta queda como historial.",
-  quoteDuplicate: "Copia los datos a una cotización nueva. Aún no se guarda.",
+  quoteDuplicate:
+    "Crea una copia en borrador, con fecha vacía y sin abonos ni enlace, y la abre para editar.",
+  quoteDuplicateFail: "No se pudo duplicar la cotización.",
+  eventDuplicate: "Crea una copia en borrador, sin fecha, y la abre para editar.",
+  eventDuplicateFail: "No se pudo duplicar el evento.",
   ingredientsLoad: "No se pudieron cargar los ingredientes. Revisa la conexión e inténtalo de nuevo.",
   ingredientsSave: "No se pudo guardar el ingrediente.",
   ingredientsDelete: "No se pudo eliminar el ingrediente.",
