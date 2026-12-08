@@ -90,6 +90,7 @@ Nunca ejecutes DDL directo contra la base hosteada: el deploy aplica las migraci
 - `netlify/database/migrations/20261005200000_stock_purchases/migration.sql`
 - `netlify/database/migrations/20261006020000_roles_ops/migration.sql`
 - `netlify/database/migrations/20261006160000_event_consumption/migration.sql`
+- `netlify/database/migrations/20261208134053_green_runaways/migration.sql`
 
 Si también usas Supabase, actualiza `supabase/migrations/` para mantener el esquema alineado. Los archivos de Supabase se aplican aparte, a mano, en el SQL Editor (lista más abajo).
 
@@ -116,6 +117,7 @@ Sin Supabase, GitHub Pages guarda todo en el `localStorage` de cada teléfono/PC
    10. `010_roles_ops.sql` — Permisos por rol, código de recuperación personal, stock mínimo y vigencia de cotización.
    11. `011_quote_history.sql` — El enlace público muestra las versiones del evento y no acepta una reemplazada.
    12. `012_event_consumption.sql`
+   13. `013_company_settings.sql` — Configuración compartida de la empresa (IVA, datos y condiciones en enlace público).
 
 3. En **Project Settings → API**, copia **Project URL** y **anon public** key.
 4. En la app, **Ajustes → Conectar nube**, pega URL y clave y recarga. (Opcional: secrets de GitHub `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` para que el build ya venga conectado.)

@@ -57,6 +57,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
     })();
   }, []);
 
+  useEffect(() => {
+    if (!user) return;
+    void api.getCompanySettings().catch(() => {});
+  }, [user?.id]);
+
   async function logout() {
     try {
       await api.authLogout();

@@ -20,7 +20,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useAuth } from "../components/AuthGate";
 import { PageHeader } from "../components/EmptyState";
 import { FormField } from "../components/FormField";
-import { loadCompanySettings, saveCompanySettings, type CompanySettings } from "../settings";
+import { loadCompanySettings, type CompanySettings } from "../settings";
 import { isDemoUserEmail } from "../../shared/demoLogin";
 import { canManageUsers, TEAM_ROLE_LABELS, TEAM_ROLES, type TeamRole } from "../../shared/roles";
 import {
@@ -58,20 +58,31 @@ export function SettingsPage() {
   useEffect(() => {
     void (async () => {
       try {
-        const [list, status] = await Promise.all([api.authListUsers(), api.authStatus()]);
+        const [list, status, company] = await Promise.all([
+          api.authListUsers(),
+          api.authStatus(),
+          api.getCompanySettings(),
+        ]);
         setUsers(list);
         setHasRecovery(status.hasRecovery);
+        setSettings(company);
       } catch {
         setUsers([user]);
       }
     })();
   }, [user]);
 
-  function saveCompany(e: React.FormEvent) {
+  async function saveCompany(e: React.FormEvent) {
     e.preventDefault();
-    saveCompanySettings(settings);
-    setMsg("Datos de empresa guardados.");
-    setError("");
+    try {
+      const saved = await api.saveCompanySettings(settings);
+      setSettings(saved);
+      setMsg("Datos de empresa guardados.");
+      setError("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudieron guardar los datos de empresa");
+      setMsg("");
+    }
   }
 
   async function addUser(e: React.FormEvent) {
@@ -311,8 +322,8 @@ export function SettingsPage() {
           <h2>Conectar nube (Supabase)</h2>
           <p className="meta">
             En Project Settings → API copia Project URL y la clave <code>anon public</code>. Hay que
-            ejecutar el SQL de <code>supabase/migrations/</code> (hasta <code>008</code>) en el
-            editor. La clave queda en este navegador.
+            ejecutar el SQL de <code>supabase/migrations/</code> (<code>001</code> a <code>013</code>)
+            en el editor. La clave queda en este navegador.
           </p>
           <FormField label="Project URL">
             <input
@@ -342,8 +353,12 @@ export function SettingsPage() {
           </div>
         </form>
 
-        <form className="panel form-grid" onSubmit={saveCompany}>
+        <form className="panel form-grid" onSubmit={(e) => void saveCompany(e)}>
           <h2>Datos para cotizaciones</h2>
+          <p className="meta">
+            Se comparten en todo el equipo y en el enlace público que abre el cliente.
+          </p>
+          <fieldset disabled={!canUsers} style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 14 }}>
           <FormField label="Nombre de la empresa">
             <input
               value={settings.companyName}
@@ -413,9 +428,14 @@ export function SettingsPage() {
               onChange={(e) => setSettings({ ...settings, quoteNotes: e.target.value })}
             />
           </FormField>
-          <button type="submit" className="btn primary">
-            Guardar empresa
-          </button>
+          </fieldset>
+          {canUsers ? (
+            <button type="submit" className="btn primary">
+              Guardar empresa
+            </button>
+          ) : (
+            <p className="meta">Solo administración puede editar los datos de la empresa.</p>
+          )}
         </form>
 
         <section className="panel form-grid">

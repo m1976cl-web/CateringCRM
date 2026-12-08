@@ -271,6 +271,21 @@ export const ingredientPrices = pgTable("ingredient_prices", {
   recordedAt: timestamp("recorded_at").notNull().defaultNow(),
 });
 
+export const companySettings = pgTable("company_settings", {
+  id: integer("id").primaryKey().default(1),
+  companyName: varchar("company_name", { length: 200 }).notNull().default(""),
+  phone: varchar("phone", { length: 40 }).notNull().default(""),
+  email: varchar("email", { length: 160 }).notNull().default(""),
+  address: varchar("address", { length: 300 }).notNull().default(""),
+  quoteNotes: text("quote_notes")
+    .notNull()
+    .default("Cotización válida por el plazo indicado. Precio sujeto a cambios de menú."),
+  quoteValidityDays: integer("quote_validity_days").notNull().default(15),
+  addIva: boolean("add_iva").notNull().default(true),
+  ivaRate: doublePrecision("iva_rate").notNull().default(19),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 export type ClientRow = typeof clients.$inferSelect;
 export type EventRow = typeof events.$inferSelect;
 export type RecipeRow = typeof recipes.$inferSelect;

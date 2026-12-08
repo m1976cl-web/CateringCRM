@@ -5,6 +5,7 @@ import {
   formatDate,
   formatDateOnly,
   formatMoney,
+  getDataMode,
   toDatetimeLocal,
   type EventDetail,
   type EventSummary,
@@ -31,7 +32,7 @@ import {
 } from "../../shared/quoteClientShare";
 import { useAuth } from "../components/AuthGate";
 import { clearFieldValidity, onFieldInvalid, scrollToId } from "../formValidity";
-import { COPY_CREATED_NOTICE } from "../../shared/duplicate";
+import { COPY_CREATED_NOTICE, duplicateQuote } from "../../shared/duplicate";
 import {
   FLOW_COPY,
   canAutofillQuoteFromEvent,
@@ -264,6 +265,24 @@ export function QuotesPage() {
     setError("");
     setLinkMsg("");
     try {
+      if (getDataMode() !== "static") {
+        const source = quotes.find((quote) => quote.id === id) ?? (await api.getQuote(id));
+        const draft = duplicateQuote(source, source.eventId);
+        setEditingId(null);
+        setEventId("");
+        setQuoteNumber(nextQuoteNumber(quotes));
+        setQuoteDate(toDatetimeLocal(new Date()));
+        setStatus("borrador");
+        setNotes(draft.notes ?? "");
+        setPayments([]);
+        setFoodCost(draft.foodCost);
+        setItems(draft.items.length ? draft.items : [blankItem()]);
+        setDueDate("");
+        setValidUntil(addCalendarDays(new Date(), settings.quoteValidityDays || 15));
+        setSaveMsg("Copia lista en borrador: elige el evento y guarda.");
+        scrollToId("quote-form");
+        return;
+      }
       const created = await api.copyQuote(id);
       const list = await load({ silent: true });
       const row = list.find((quote) => quote.id === created.id) ?? created;

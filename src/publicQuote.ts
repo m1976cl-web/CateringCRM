@@ -1,3 +1,4 @@
+import type { CompanySettings } from "../shared/companySettings";
 import type { PublicQuoteRevision } from "../shared/quoteHistory";
 import type { QuoteItem, QuoteStatus } from "../shared/types";
 
@@ -13,6 +14,7 @@ export type PublicQuoteView = {
   validUntil?: string | null;
   superseded?: boolean;
   history?: PublicQuoteRevision[];
+  company?: CompanySettings | null;
   eventTitle: string;
   eventDate: string;
   location: string | null;

@@ -29,7 +29,14 @@ import {
 import { local } from "./localStore";
 import { notifyOfflineFallback } from "./offlineBanner";
 import type { PublicQuoteView } from "./publicQuote";
+import { ApiHttpError, routePublicQuote } from "./publicQuoteRouter";
 import { getSessionToken } from "./session";
+import {
+  loadCompanySettings,
+  normalizeCompanySettings,
+  saveCompanySettings,
+  type CompanySettings,
+} from "./settings";
 import { isSupabaseConfigured } from "./supabase";
 import { cloud } from "./supabaseStore";
 
@@ -320,8 +327,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(
+    throw new ApiHttpError(
       typeof data?.error === "string" ? data.error : `Error ${res.status}`,
+      res.status,
     );
   }
   return data as T;
@@ -526,6 +534,10 @@ const remote = {
     });
     return res.user;
   },
+
+  getCompanySettings: () => request<CompanySettings>("/api/settings"),
+  saveCompanySettings: (body: CompanySettings) =>
+    request<CompanySettings>("/api/settings", { method: "PUT", body: JSON.stringify(body) }),
 };
 
 export const api = {
@@ -644,35 +656,24 @@ export const api = {
   deleteQuote: route(cloud.deleteQuote, remote.deleteQuote, (id) => local.deleteQuote(id)),
   duplicateQuote: route(cloud.duplicateQuote, remote.duplicateQuote, (id) => local.duplicateQuote(id)),
   duplicateEvent: (id: number) =>
-    usingSupabase() ? rejectDuplicate<EventDetail>(id) : local.duplicateEvent(id),
-  copyQuote: (id: number) => (usingSupabase() ? rejectDuplicate<QuoteDetail>(id) : local.copyQuote(id)),
+    getDataMode() === "static" ? local.duplicateEvent(id) : rejectDuplicate<EventDetail>(id),
+  copyQuote: (id: number) =>
+    getDataMode() === "static" ? local.copyQuote(id) : rejectDuplicate<QuoteDetail>(id),
   getPublicQuote: async (token: string) => {
     const t = decodeURIComponent(String(token ?? "")).trim();
-    try {
-      return local.getPublicQuote(t);
-    } catch (localErr) {
-      if (usingSupabase()) return cloud.getPublicQuote(t);
-      if (STATIC_ONLY) throw localErr;
-      try {
-        return await remote.getPublicQuote(t);
-      } catch {
-        throw localErr;
-      }
-    }
+    return routePublicQuote(getDataMode(), {
+      cloud: () => cloud.getPublicQuote(t),
+      remote: () => remote.getPublicQuote(t),
+      local: () => local.getPublicQuote(t),
+    });
   },
   respondPublicQuote: async (token: string, action: "accept" | "reject") => {
     const t = decodeURIComponent(String(token ?? "")).trim();
-    try {
-      return local.respondPublicQuote(t, action);
-    } catch (localErr) {
-      if (usingSupabase()) return cloud.respondPublicQuote(t, action);
-      if (STATIC_ONLY) throw localErr;
-      try {
-        return await remote.respondPublicQuote(t, action);
-      } catch {
-        throw localErr;
-      }
-    }
+    return routePublicQuote(getDataMode(), {
+      cloud: () => cloud.respondPublicQuote(t, action),
+      remote: () => remote.respondPublicQuote(t, action),
+      local: () => local.respondPublicQuote(t, action),
+    });
   },
 
   authStatus: authRoute(cloud.authStatus, remote.authStatus, () => local.authStatus()),
@@ -730,6 +731,36 @@ export const api = {
     );
   },
 
+  getCompanySettings: async (): Promise<CompanySettings> => {
+    const mode = getDataMode();
+    if (mode === "static") return loadCompanySettings();
+    try {
+      const next =
+        mode === "supabase" ? await cloud.getCompanySettings() : await remote.getCompanySettings();
+      const normalized = normalizeCompanySettings(next);
+      saveCompanySettings(normalized);
+      return normalized;
+    } catch {
+      return loadCompanySettings();
+    }
+  },
+  saveCompanySettings: async (body: CompanySettings): Promise<CompanySettings> => {
+    const normalized = normalizeCompanySettings(body);
+    const mode = getDataMode();
+    if (mode === "supabase") {
+      const saved = await cloud.saveCompanySettings(normalized);
+      saveCompanySettings(saved);
+      return saved;
+    }
+    if (mode === "netlify") {
+      const saved = await remote.saveCompanySettings(normalized);
+      saveCompanySettings(saved);
+      return saved;
+    }
+    saveCompanySettings(normalized);
+    return normalized;
+  },
+
   exportBackup: async (): Promise<string> => {
     const collections = await loadActiveBackupCollections();
     return serializeBackup(collections, new Date().toISOString());
@@ -749,10 +780,19 @@ async function loadActiveBackupCollections() {
     return collections;
   }
   if (getDataMode() === "supabase") {
-    return normalizeBackupCollections(await cloud.exportSnapshot(), companySettings);
+    const snapshot = await cloud.exportSnapshot();
+    const fromCloud =
+      snapshot.companySettings && typeof snapshot.companySettings === "object"
+        ? (snapshot.companySettings as Record<string, unknown>)
+        : companySettings;
+    return normalizeBackupCollections(snapshot, fromCloud);
   }
-  const remoteCollections = await request<unknown>("/api/backup");
-  return normalizeBackupCollections(remoteCollections, companySettings);
+  const remoteCollections = (await request<Record<string, unknown>>("/api/backup")) ?? {};
+  const fromRemote =
+    remoteCollections.companySettings && typeof remoteCollections.companySettings === "object"
+      ? (remoteCollections.companySettings as Record<string, unknown>)
+      : companySettings;
+  return normalizeBackupCollections(remoteCollections, fromRemote);
 }
 
 export async function hasBackupData(): Promise<boolean> {

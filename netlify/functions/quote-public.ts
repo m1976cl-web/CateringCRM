@@ -1,7 +1,8 @@
 import type { Config, Context } from "@netlify/functions";
 import { asc, eq } from "drizzle-orm";
 import { db } from "../../db";
-import { clients, events, quotes } from "../../db/schema";
+import { clients, companySettings, events, quotes } from "../../db/schema";
+import { normalizeCompanySettings } from "../../shared/companySettings";
 import { isQuoteSuperseded } from "../../shared/quoteHistory";
 import { isQuoteOfferOpen } from "../../shared/quoteOffer";
 import { error, json } from "./_shared/http";
@@ -43,6 +44,11 @@ async function loadPublic(token: string) {
     .from(quotes)
     .where(eq(quotes.eventId, row.eventId))
     .orderBy(asc(quotes.version));
+  const [settingsRow] = await db
+    .select()
+    .from(companySettings)
+    .where(eq(companySettings.id, 1))
+    .limit(1);
   return {
     id: row.id,
     quoteNumber: row.quoteNumber,
@@ -59,6 +65,7 @@ async function loadPublic(token: string) {
     attendees: row.attendees,
     clientName: row.clientName,
     clientCompany: row.clientCompany,
+    company: normalizeCompanySettings(settingsRow),
     superseded: isQuoteSuperseded(
       row.version,
       history.map((item) => item.version),

@@ -4,6 +4,7 @@ import {
   api,
   formatDate,
   formatMoney,
+  getDataMode,
   toDatetimeLocal,
   type Client,
   type Ingredient,
@@ -16,7 +17,7 @@ import { FormField } from "../components/FormField";
 import { PageHeader } from "../components/EmptyState";
 import { QuoteBadge } from "../components/StatusBadge";
 import { clearFieldValidity, onFieldInvalid, scrollToId } from "../formValidity";
-import { COPY_CREATED_NOTICE } from "../../shared/duplicate";
+import { COPY_CREATED_NOTICE, duplicateEvent } from "../../shared/duplicate";
 import { FLOW_COPY } from "../../shared/flowUsability";
 import { recipeFitsService } from "../../shared/recipeMeta";
 import { estimateFoodCost } from "../../shared/shopping";
@@ -139,6 +140,7 @@ export function EventDetailPage() {
 
   const fechaParam = searchParams.get("fecha");
   const clienteParam = searchParams.get("cliente");
+  const duplicarParam = searchParams.get("duplicar");
 
   useEffect(() => {
     setNotice(copyNotice);
@@ -159,7 +161,46 @@ export function EventDetailPage() {
         setRecipes(r);
         setIngredients(ings);
         const fecha = fechaParam;
-        if (isNew) {
+        const dupId = duplicarParam && /^\d+$/.test(duplicarParam) ? Number(duplicarParam) : null;
+        if (isNew && dupId) {
+          const source = await api.getEvent(dupId);
+          if (!alive) return;
+          const draft = duplicateEvent(source);
+          setTitle(draft.title);
+          setClientId(String(draft.clientId));
+          setEventDate(
+            fecha && /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? `${fecha}T12:00` : "",
+          );
+          setLocation(draft.location ?? "");
+          setAttendees(draft.attendees);
+          setStatus(draft.status);
+          setSavedStatus(draft.status);
+          setServices(draft.services);
+          setDietary(draft.dietaryRestrictions ?? "");
+          setDietaryTags(draft.dietaryTags);
+          setSetupTime(draft.setupTime ?? "");
+          setServiceTime(draft.serviceTime ?? "");
+          setEndTime(draft.endTime ?? "");
+          setVenueContact(draft.venueContact ?? "");
+          setVenuePhone(draft.venuePhone ?? "");
+          setPackingItems(draft.packingItems.length ? draft.packingItems : defaultPackingItems());
+          setExpenses(draft.expenses);
+          setStaff(draft.staff);
+          setNotes(draft.notes ?? "");
+          setEstimatedCost(draft.estimatedCost != null ? String(draft.estimatedCost) : "");
+          setMenu(
+            draft.recipes.map((x) => ({
+              key: nextMenuKey(),
+              recipeId: x.recipeId,
+              serviceType: x.serviceType,
+              portions: x.portions,
+              syncAttendees: x.portions === draft.attendees,
+            })),
+          );
+          setShoppingState("none");
+          setStockConsumed(false);
+          setNotice("Copia lista: elige la fecha del evento y guarda.");
+        } else if (isNew) {
           if (fecha && /^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
             setEventDate(`${fecha}T12:00`);
           }
@@ -210,7 +251,7 @@ export function EventDetailPage() {
     return () => {
       alive = false;
     };
-  }, [eventId, isNew, fechaParam, clienteParam]);
+  }, [eventId, isNew, fechaParam, clienteParam, duplicarParam]);
 
   function setAttendeesAndSync(n: number) {
     const value = Math.max(1, n);
@@ -483,6 +524,10 @@ export function EventDetailPage() {
 
   async function onDuplicate() {
     if (!eventId || duplicating) return;
+    if (getDataMode() !== "static") {
+      navigate(`/eventos/nuevo?duplicar=${eventId}`);
+      return;
+    }
     setDuplicating(true);
     setError("");
     try {
