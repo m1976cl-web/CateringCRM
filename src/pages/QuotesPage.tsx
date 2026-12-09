@@ -3,8 +3,6 @@ import { Link, useSearchParams } from "react-router-dom";
 import {
   api,
   formatDate,
-  formatDateOnly,
-  formatMoney,
   getDataMode,
   toDatetimeLocal,
   type EventDetail,
@@ -12,10 +10,11 @@ import {
   type QuoteSummary,
 } from "../api";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { EmptyState, PageHeader } from "../components/EmptyState";
+import { PageHeader } from "../components/EmptyState";
 import { FormField } from "../components/FormField";
-import { QuoteBadge } from "../components/StatusBadge";
-import { SearchBar } from "../components/SearchBar";
+import { QuoteItemsSection } from "../components/quotes/QuoteItemsSection";
+import { QuotePaymentsSection } from "../components/quotes/QuotePaymentsSection";
+import { QuotesListPanel } from "../components/quotes/QuotesListPanel";
 import { estimateFoodCost } from "../../shared/shopping";
 import { matchesQuery } from "../search";
 import { loadCompanySettings, quoteTaxBreakdown, type CompanySettings } from "../settings";
@@ -44,13 +43,10 @@ import {
 import { canEditQuotes } from "../../shared/roles";
 import { addCalendarDays, calendarDay } from "../../shared/quoteOffer";
 import {
-  PAYMENT_METHODS,
-  PAYMENT_METHOD_LABELS,
   QUOTE_STATUSES,
   QUOTE_STATUS_LABELS,
   SERVICE_TYPE_LABELS,
   quoteTotal,
-  type PaymentMethod,
   type QuoteItem,
   type QuotePaymentInput,
   type QuoteStatus,
@@ -587,190 +583,20 @@ export function QuotesPage() {
           </FormField>
           </div>
 
-          <div>
-            <div className="page-header" style={{ marginBottom: 8 }}>
-              <h3 style={{ margin: 0 }}>Ítems</h3>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => setItems([...items, blankItem()])}
-              >
-                Agregar ítem
-              </button>
-            </div>
-            {items.length === 0 ? (
-              <p className="meta">Agrega al menos un ítem con descripción y cantidad.</p>
-            ) : null}
-            {items.map((item, idx) => (
-              <div key={idx} className="inline-row" style={{ marginBottom: 8 }}>
-                <div style={{ flex: "2 1 16rem" }}>
-                <FormField label="Descripción">
-                  <input
-                    value={item.description}
-                    onChange={(e) => {
-                      const next = [...items];
-                      next[idx] = { ...item, description: e.target.value };
-                      setItems(next);
-                    }}
-                  />
-                </FormField>
-                </div>
-                <FormField label="Cantidad">
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    value={item.quantity}
-                    onChange={(e) => {
-                      const next = [...items];
-                      next[idx] = { ...item, quantity: Number(e.target.value) };
-                      setItems(next);
-                    }}
-                  />
-                </FormField>
-                <FormField label="Precio unitario">
-                  <input
-                    type="number"
-                    min={0}
-                    step="1"
-                    value={item.unitPrice}
-                    onChange={(e) => {
-                      const next = [...items];
-                      next[idx] = { ...item, unitPrice: Number(e.target.value) };
-                      setItems(next);
-                    }}
-                  />
-                </FormField>
-                <button
-                  type="button"
-                  className="btn danger"
-                  style={{ flex: "0 0 auto" }}
-                  onClick={() => setItems(items.filter((_, i) => i !== idx))}
-                >
-                  Quitar
-                </button>
-              </div>
-            ))}
-            <div className="quote-totals">
-              {tax.addIva ? (
-                <>
-                  <span className="meta">Neto: {formatMoney(tax.net)}</span>
-                  <span className="meta">
-                    IVA {tax.ivaRate}%: {formatMoney(tax.iva)}
-                  </span>
-                  <strong className="grand">Total: {formatMoney(tax.total)}</strong>
-                </>
-              ) : (
-                <strong className="grand">Total: {formatMoney(tax.total)}</strong>
-              )}
-              {money.foodCost > 0 ? (
-                <>
-                  <span className="meta">Costo ingredientes: {formatMoney(money.foodCost)}</span>
-                  <span className={`meta ${money.margin < 0 ? "tone-warn" : ""}`}>
-                    Margen: {formatMoney(money.margin)}
-                    {money.marginPct != null ? ` (${money.marginPct}%)` : ""}
-                  </span>
-                </>
-              ) : null}
-              {money.deposit > 0 ? (
-                <>
-                  <span className="meta">Pagado: {formatMoney(money.deposit)}</span>
-                  <strong>Saldo: {formatMoney(money.balance)}</strong>
-                </>
-              ) : (
-                <span className="meta">Sin abonos · saldo {formatMoney(money.balance)}</span>
-              )}
-            </div>
-          </div>
+          <QuoteItemsSection
+            items={items}
+            setItems={setItems}
+            blankItem={blankItem}
+            tax={tax}
+            money={money}
+          />
 
-          <div>
-            <div className="page-header" style={{ marginBottom: 8 }}>
-              <h3 style={{ margin: 0 }}>Abonos</h3>
-              <div className="page-actions">
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={tax.total <= 0}
-                  onClick={() => setPayments([...payments, blankPayment(Math.round(tax.total * 0.3))])}
-                >
-                  + 30%
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={tax.total <= 0}
-                  onClick={() => setPayments([...payments, blankPayment(Math.round(tax.total * 0.5))])}
-                >
-                  + 50%
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => setPayments([...payments, blankPayment()])}
-                >
-                  Agregar abono
-                </button>
-              </div>
-            </div>
-            {payments.length === 0 ? (
-              <p className="meta">Registra cada pago del cliente. El saldo se ve también en el evento.</p>
-            ) : (
-              payments.map((pay, idx) => (
-                <div key={pay.id ?? `p-${idx}`} className="inline-row" style={{ marginBottom: 8 }}>
-                  <FormField label="Monto">
-                    <input
-                      type="number"
-                      min={0}
-                      step="1"
-                      value={pay.amount}
-                      onChange={(e) => {
-                        const next = [...payments];
-                        next[idx] = { ...pay, amount: Number(e.target.value) || 0 };
-                        setPayments(next);
-                      }}
-                    />
-                  </FormField>
-                  <FormField label="Fecha">
-                    <input
-                      type="datetime-local"
-                      value={toDatetimeLocal(pay.paidAt)}
-                      onChange={(e) => {
-                        const next = [...payments];
-                        next[idx] = {
-                          ...pay,
-                          paidAt: e.target.value ? new Date(e.target.value).toISOString() : pay.paidAt,
-                        };
-                        setPayments(next);
-                      }}
-                    />
-                  </FormField>
-                  <FormField label="Medio">
-                    <select
-                      value={pay.method}
-                      onChange={(e) => {
-                        const next = [...payments];
-                        next[idx] = { ...pay, method: e.target.value as PaymentMethod };
-                        setPayments(next);
-                      }}
-                    >
-                      {PAYMENT_METHODS.map((m) => (
-                        <option key={m} value={m}>
-                          {PAYMENT_METHOD_LABELS[m]}
-                        </option>
-                      ))}
-                    </select>
-                  </FormField>
-                  <button
-                    type="button"
-                    className="btn danger"
-                    onClick={() => setPayments(payments.filter((_, i) => i !== idx))}
-                  >
-                    Quitar
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
+          <QuotePaymentsSection
+            payments={payments}
+            setPayments={setPayments}
+            grandTotal={tax.total}
+            blankPayment={blankPayment}
+          />
 
           <FormField label="Notas">
             <textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -799,103 +625,23 @@ export function QuotesPage() {
           </div>
         </form>
 
-        <section className="panel">
-          <h2>Guardadas</h2>
-          <SearchBar
-            value={query}
-            onChange={setQuery}
-            placeholder="Buscar cotización, cliente o evento…"
-          />
-          {loading ? (
-            <div className="loading">Cargando…</div>
-          ) : visibleQuotes.length === 0 ? (
-            <EmptyState title={quoteEmpty.title} description={quoteEmpty.description} />
-          ) : (
-            <div className="list" style={{ marginTop: 12 }}>
-              {visibleQuotes.map((q) => {
-                const rowMoney = quoteMoney(q, settings);
-                return (
-                <div key={q.id} className="list-item">
-                  <div>
-                    <h3>
-                      {q.quoteNumber || `Cotización #${q.id}`} — {formatMoney(rowMoney.total)}
-                      {q.version > 1 ? ` · v${q.version}` : ""}
-                      {quotes.some((other) => other.eventId === q.eventId && other.version > q.version)
-                        ? " · reemplazada"
-                        : ""}
-                    </h3>
-                    <div className="meta">
-                      {q.clientName} · {q.eventTitle} · {formatDate(q.quoteDate)}
-                      {q.dueDate ? ` · cobro ${formatDateOnly(q.dueDate)}` : ""}
-                      {q.validUntil ? ` · válida hasta ${formatDateOnly(`${calendarDay(q.validUntil)}T12:00:00`)}` : ""}
-                      {rowMoney.addIva ? ` · IVA ${rowMoney.ivaRate}% incluido` : ""}
-                      {rowMoney.foodCost > 0
-                        ? ` · margen ${formatMoney(rowMoney.margin)}${rowMoney.marginPct != null ? ` (${rowMoney.marginPct}%)` : ""}`
-                        : ""}
-                      {rowMoney.deposit > 0
-                        ? ` · pagado ${formatMoney(rowMoney.deposit)} · saldo ${formatMoney(rowMoney.balance)}`
-                        : ""}
-                    </div>
-                  </div>
-                  <div className="page-actions">
-                    <QuoteBadge status={q.status} />
-                    <button type="button" className="btn primary" onClick={() => startEdit(q)}>
-                      Editar
-                    </button>
-                    <Link className="btn" to={`/cotizaciones/${q.id}/imprimir`}>
-                      Ver para imprimir / PDF
-                    </Link>
-                    <a
-                      className="btn"
-                      href={quoteShareHref(
-                        q,
-                        events.find((ev) => ev.id === q.eventId)?.eventDate,
-                        settings,
-                      )}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Enviar por WhatsApp
-                    </a>
-                    <button type="button" className="btn" onClick={() => void copyPublicLink(q)}>
-                      Copiar enlace
-                    </button>
-                    {q.publicToken ? (
-                      <Link className="btn" to={`/p/${q.publicToken}`}>
-                        Ver como cliente
-                      </Link>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="btn"
-                      title={FLOW_COPY.quoteVersion}
-                      onClick={() => void createVersion(q)}
-                    >
-                      Nueva versión
-                    </button>
-                    <button
-                      type="button"
-                      className="btn"
-                      title={FLOW_COPY.quoteDuplicate}
-                      disabled={duplicating}
-                      onClick={() => void duplicateSavedQuote(q.id)}
-                    >
-                      Duplicar
-                    </button>
-                    <button
-                      type="button"
-                      className="btn danger"
-                      onClick={() => setDeleteId(q.id)}
-                    >
-                      Eliminar
-                    </button>
-                  </div>
-                </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
+        <QuotesListPanel
+          quotes={quotes}
+          visibleQuotes={visibleQuotes}
+          events={events}
+          settings={settings}
+          query={query}
+          setQuery={setQuery}
+          loading={loading}
+          duplicating={duplicating}
+          quoteEmpty={quoteEmpty}
+          quoteShareHref={quoteShareHref}
+          onEdit={startEdit}
+          onCopyLink={(q) => void copyPublicLink(q)}
+          onCreateVersion={(q) => void createVersion(q)}
+          onDuplicate={(id) => void duplicateSavedQuote(id)}
+          onDelete={setDeleteId}
+        />
       </div>
 
       <ConfirmDialog

@@ -1,13 +1,5 @@
-import { applyPurchaseToStock, buildShoppingLines, convertQuantity, quantityAfterStock, roundQty } from "../shared/shopping";
-import {
-  clampStock,
-  isOpenPurchaseStatus,
-  isStockMovementKind,
-  movementDelta,
-  pendingOrderGroups,
-  type PurchaseOrderStatus,
-  type StockMovementKind,
-} from "../shared/procurement";
+import { applyPurchaseToStock, buildShoppingLines, quantityAfterStock, roundQty } from "../shared/shopping";
+import type { CloudMigrationPlan } from "../shared/cloudMigration";
 import {
   quoteTotal,
   type ClientInput,
@@ -16,7 +8,6 @@ import {
   type IngredientInput,
   type IngredientUnit,
   type QuoteInput,
-  type QuoteItem,
   type QuoteStatus,
   type RecipeInput,
   type ServiceType,
@@ -28,7 +19,7 @@ import {
   paymentsFromQuoteInput,
   sumPayments,
 } from "../shared/quoteLifecycle";
-import { hashPassword, normalizeRecoveryCode, randomRecoveryCode, randomToken } from "../shared/password";
+import { randomToken } from "../shared/password";
 import {
   defaultPackingItems,
   parseDietaryTags,
@@ -37,9 +28,7 @@ import {
   parseStaff,
   parseTimeHm,
 } from "../shared/ops";
-import { normalizeRole } from "../shared/roles";
 import { resolveValidUntil } from "../shared/quoteOffer";
-import { parseDemoLoginFlag } from "../shared/demoLogin";
 import { buildReadiness, type EventReadiness } from "../shared/eventReadiness";
 import {
   planMenuConsumption,
@@ -47,15 +36,12 @@ import {
   stockShortMessage,
 } from "../shared/eventConsumption";
 import type {
-  AuthUser,
   Client,
   Dashboard,
   EventDetail,
   EventSummary,
   Ingredient,
-  PurchaseOrder,
   QuoteDetail,
-  StockMovement,
   QuotePayment,
   QuoteSummary,
   Recipe,
@@ -69,6 +55,24 @@ import {
 } from "../shared/companySettings";
 import type { PublicQuoteView } from "./publicQuote";
 import { getSupabase } from "./supabase";
+import { cloudAuth } from "./supabase/auth";
+import { importBackupToSupabase, isCloudBusinessEmpty } from "./supabase/migration";
+import { cloudProcurement } from "./supabase/procurement";
+import {
+  applyCloudDelta,
+  assertOk,
+  fail,
+  iso,
+  listAllCloudMovements,
+  listCloudShoppingLists,
+  loadShoppingList,
+  logCloudMovement,
+  rpcJson,
+  type IngredientRow,
+  type QuotePaymentRow,
+  type QuoteRow,
+  type ShoppingListRow,
+} from "./supabase/shared";
 
 type ClientRow = {
   id: number;
@@ -88,18 +92,6 @@ type SupplierRow = {
   phone: string | null;
   email: string | null;
   notes: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-type IngredientRow = {
-  id: number;
-  name: string;
-  unit: IngredientUnit;
-  supplier_id: number | null;
-  unit_price: number | null;
-  stock_qty?: number | null;
-  min_stock?: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -149,101 +141,6 @@ type EventRow = {
   created_at: string;
   updated_at: string;
 };
-
-type QuoteRow = {
-  id: number;
-  event_id: number;
-  quote_number: string | null;
-  quote_date: string;
-  items: QuoteItem[];
-  total: number;
-  notes: string | null;
-  status: QuoteStatus;
-  deposit_amount?: number | null;
-  food_cost?: number | null;
-  version?: number | null;
-  parent_quote_id?: number | null;
-  public_token?: string | null;
-  due_date?: string | null;
-  valid_until?: string | null;
-  last_contacted_at?: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-type QuotePaymentRow = {
-  id: number;
-  quote_id: number;
-  amount: number;
-  paid_at: string;
-  method: QuotePayment["method"];
-  notes: string | null;
-};
-
-type AuthRpcUser = { id: number; email: string; name: string; role?: string | null };
-type AuthRpcSession = { user: AuthRpcUser; token: string };
-
-type ShoppingListRow = {
-  id: number;
-  event_id: number;
-  status: ShoppingListStatus;
-  generated_at: string;
-};
-
-type ShoppingItemRow = {
-  id: number;
-  shopping_list_id: number;
-  ingredient_id: number;
-  quantity: number;
-  unit: IngredientUnit;
-  purchased: boolean;
-};
-
-function fail(message: string): never {
-  throw new Error(message);
-}
-
-function assertOk<T>(data: T | null, error: { message: string } | null, fallback: string): T {
-  if (error) throw new Error(error.message || fallback);
-  if (data === null || data === undefined) fail(fallback);
-  return data;
-}
-
-function iso(value: string | Date): string {
-  return typeof value === "string" ? value : value.toISOString();
-}
-
-async function applyCloudDelta(
-  ingredientId: number,
-  delta: number,
-  kind: StockMovementKind,
-  meta: { note?: string | null; eventId?: number | null; purchaseOrderId?: number | null },
-): Promise<number> {
-  const db = getSupabase();
-  const { data, error } = await db
-    .from("ingredients")
-    .select("id, stock_qty")
-    .eq("id", ingredientId)
-    .maybeSingle();
-  const ing = assertOk(data as { id: number; stock_qty: number | null } | null, error, "Ingrediente no encontrado");
-  const { next, applied } = clampStock(ing.stock_qty ?? 0, delta);
-  if (applied === 0) return 0;
-  const { error: upErr } = await db
-    .from("ingredients")
-    .update({ stock_qty: next, updated_at: new Date().toISOString() })
-    .eq("id", ingredientId);
-  if (upErr) throw new Error(upErr.message);
-  const { error: movErr } = await db.from("stock_movements").insert({
-    ingredient_id: ingredientId,
-    qty: applied,
-    kind,
-    note: meta.note ?? null,
-    event_id: meta.eventId ?? null,
-    purchase_order_id: meta.purchaseOrderId ?? null,
-  });
-  if (movErr) throw new Error(movErr.message);
-  return applied;
-}
 
 async function cloudMenuPlan(
   recipes: EventInput["recipes"],
@@ -305,24 +202,6 @@ async function applyCloudMenu(eventId: number, lines: ReturnType<typeof planMenu
       eventId,
     });
   }
-}
-
-async function logCloudMovement(
-  ingredientId: number,
-  qty: number,
-  kind: StockMovementKind,
-  meta: { note?: string | null; eventId?: number | null; purchaseOrderId?: number | null },
-): Promise<void> {
-  if (qty === 0) return;
-  const { error } = await getSupabase().from("stock_movements").insert({
-    ingredient_id: ingredientId,
-    qty,
-    kind,
-    note: meta.note ?? null,
-    event_id: meta.eventId ?? null,
-    purchase_order_id: meta.purchaseOrderId ?? null,
-  });
-  if (error) throw new Error(error.message);
 }
 
 async function syncEventFromQuote(eventId: number, quoteStatus: QuoteStatus) {
@@ -394,16 +273,6 @@ async function replaceCloudPayments(quoteId: number, body: QuoteInput): Promise<
     .eq("id", quoteId);
   if (updErr) throw new Error(updErr.message);
   return deposit;
-}
-
-async function rpcJson<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
-  const { data, error } = await getSupabase().rpc(fn, args);
-  if (error) fail(error.message);
-  return data as T;
-}
-
-function toPublicUser(row: { id: number; email: string; name: string; role?: string | null }): AuthUser {
-  return { id: row.id, email: row.email, name: row.name, role: normalizeRole(row.role) };
 }
 
 function mapClient(row: ClientRow): Client {
@@ -661,253 +530,20 @@ async function replaceRecipeIngredients(
   if (error) throw new Error(error.message);
 }
 
-async function loadShoppingList(list: ShoppingListRow): Promise<ShoppingList> {
-  const db = getSupabase();
-  const { data: items, error } = await db
-    .from("shopping_list_items")
-    .select("*")
-    .eq("shopping_list_id", list.id);
-  if (error) throw new Error(error.message);
-
-  const rows = (items as ShoppingItemRow[] | null) ?? [];
-  const ingredientIds = rows.map((i) => i.ingredient_id);
-  const { data: ings } = ingredientIds.length
-    ? await db.from("ingredients").select("*").in("id", ingredientIds)
-    : { data: [] as IngredientRow[] };
-  const suppliersNeeded = [
-    ...new Set(
-      ((ings as IngredientRow[] | null) ?? [])
-        .map((i) => i.supplier_id)
-        .filter((id): id is number => id != null),
-    ),
-  ];
-  const { data: suppliers } = suppliersNeeded.length
-    ? await db.from("suppliers").select("id, name").in("id", suppliersNeeded)
-    : { data: [] as Array<{ id: number; name: string }> };
-  const supplierName = new Map((suppliers ?? []).map((s) => [s.id, s.name]));
-  const ingById = new Map(((ings as IngredientRow[] | null) ?? []).map((i) => [i.id, i]));
-
-  return {
-    id: list.id,
-    eventId: list.event_id,
-    status: list.status,
-    generatedAt: iso(list.generated_at),
-    items: rows.map((i) => {
-      const cat = ingById.get(i.ingredient_id);
-      return {
-        id: i.id,
-        ingredientId: i.ingredient_id,
-        quantity: i.quantity,
-        unit: i.unit,
-        purchased: i.purchased,
-        name: cat?.name ?? "—",
-        supplierId: cat?.supplier_id ?? null,
-        supplierName: cat?.supplier_id ? (supplierName.get(cat.supplier_id) ?? null) : null,
-        unitPrice: cat?.unit_price ?? null,
-      };
-    }),
-  };
-}
-
-async function loadCloudOrders(eventId?: number): Promise<PurchaseOrder[]> {
-  const db = getSupabase();
-  let query = db.from("purchase_orders").select("*").order("ordered_at", { ascending: false });
-  if (eventId) query = query.eq("event_id", eventId);
-  const { data, error } = await query;
-  const orders = assertOk(data as Array<{
-    id: number;
-    supplier_id: number | null;
-    event_id: number | null;
-    status: PurchaseOrderStatus;
-    invoice_number: string | null;
-    invoice_total: number | null;
-    notes: string | null;
-    ordered_at: string;
-    received_at: string | null;
-  }> | null, error, "No se pudieron cargar las órdenes");
-  if (!orders.length) return [];
-  const ids = orders.map((order) => order.id);
-  const { data: itemData, error: itemErr } = await db
-    .from("purchase_order_items")
-    .select("*")
-    .in("purchase_order_id", ids);
-  const itemRows = assertOk(itemData as Array<{
-    id: number;
-    purchase_order_id: number;
-    ingredient_id: number;
-    quantity: number;
-    unit: IngredientUnit;
-    unit_price: number;
-    received_qty: number;
-  }> | null, itemErr, "No se pudieron cargar los ítems");
-  const ingredientIds = [...new Set(itemRows.map((item) => item.ingredient_id))];
-  const supplierIds = [...new Set(orders.map((order) => order.supplier_id).filter((id): id is number => id != null))];
-  const eventIds = [...new Set(orders.map((order) => order.event_id).filter((id): id is number => id != null))];
-  const [{ data: ingData }, { data: supplierData }, { data: eventData }] = await Promise.all([
-    ingredientIds.length
-      ? db.from("ingredients").select("id, name").in("id", ingredientIds)
-      : Promise.resolve({ data: [] as Array<{ id: number; name: string }> }),
-    supplierIds.length
-      ? db.from("suppliers").select("id, name").in("id", supplierIds)
-      : Promise.resolve({ data: [] as Array<{ id: number; name: string }> }),
-    eventIds.length
-      ? db.from("events").select("id, title").in("id", eventIds)
-      : Promise.resolve({ data: [] as Array<{ id: number; title: string }> }),
-  ]);
-  const names = new Map((ingData ?? []).map((row) => [row.id, row.name]));
-  const supplierNames = new Map((supplierData ?? []).map((row) => [row.id, row.name]));
-  const eventTitles = new Map((eventData ?? []).map((row) => [row.id, row.title]));
-  return orders.map((order) => ({
-    id: order.id,
-    supplierId: order.supplier_id,
-    supplierName: order.supplier_id ? (supplierNames.get(order.supplier_id) ?? null) : null,
-    eventId: order.event_id,
-    eventTitle: order.event_id ? (eventTitles.get(order.event_id) ?? null) : null,
-    status: order.status,
-    invoiceNumber: order.invoice_number,
-    invoiceTotal: order.invoice_total,
-    notes: order.notes,
-    orderedAt: iso(order.ordered_at),
-    receivedAt: order.received_at ? iso(order.received_at) : null,
-    items: itemRows
-      .filter((item) => item.purchase_order_id === order.id)
-      .map((item) => ({
-        id: item.id,
-        ingredientId: item.ingredient_id,
-        name: names.get(item.ingredient_id) ?? "Ingrediente",
-        quantity: item.quantity,
-        unit: item.unit,
-        unitPrice: item.unit_price,
-        receivedQty: item.received_qty,
-      })),
-  }));
-}
-
-async function loadCloudMovements(ingredientId?: number): Promise<StockMovement[]> {
-  const db = getSupabase();
-  let query = db.from("stock_movements").select("*").order("created_at", { ascending: false }).limit(50);
-  if (ingredientId) query = query.eq("ingredient_id", ingredientId);
-  const { data, error } = await query;
-  const rows = assertOk(data as Array<{
-    id: number;
-    ingredient_id: number;
-    qty: number;
-    kind: StockMovementKind;
-    note: string | null;
-    event_id: number | null;
-    purchase_order_id: number | null;
-    created_at: string;
-  }> | null, error, "No se pudieron cargar los movimientos");
-  if (!rows.length) return [];
-  const ingredientIds = [...new Set(rows.map((row) => row.ingredient_id))];
-  const eventIds = [...new Set(rows.map((row) => row.event_id).filter((id): id is number => id != null))];
-  const [{ data: ingData }, { data: eventData }] = await Promise.all([
-    db.from("ingredients").select("id, name, unit").in("id", ingredientIds),
-    eventIds.length
-      ? db.from("events").select("id, title").in("id", eventIds)
-      : Promise.resolve({ data: [] as Array<{ id: number; title: string }> }),
-  ]);
-  const ings = new Map(
-    (ingData as Array<{ id: number; name: string; unit: IngredientUnit }> | null ?? []).map((row) => [row.id, row]),
-  );
-  const titles = new Map((eventData ?? []).map((row) => [row.id, row.title]));
-  return rows.map((row) => mapCloudMovement(row, ings, titles));
-}
-
-type CloudMovementRow = {
-  id: number;
-  ingredient_id: number;
-  qty: number;
-  kind: StockMovementKind;
-  note: string | null;
-  event_id: number | null;
-  purchase_order_id: number | null;
-  created_at: string;
-};
-
-function mapCloudMovement(
-  row: CloudMovementRow,
-  ings: Map<number, { name: string; unit: IngredientUnit }>,
-  titles: Map<number, string>,
-): StockMovement {
-  const ing = ings.get(row.ingredient_id);
-  return {
-    id: row.id,
-    ingredientId: row.ingredient_id,
-    ingredientName: ing?.name ?? "Ingrediente",
-    unit: ing?.unit ?? "unidad",
-    qty: row.qty,
-    kind: row.kind,
-    note: row.note,
-    eventId: row.event_id,
-    eventTitle: row.event_id ? (titles.get(row.event_id) ?? null) : null,
-    purchaseOrderId: row.purchase_order_id,
-    createdAt: iso(row.created_at),
-  };
-}
-
-async function listAllCloudMovements(): Promise<StockMovement[]> {
-  const db = getSupabase();
-  const page = 1000;
-  const rows: CloudMovementRow[] = [];
-  for (let from = 0; ; from += page) {
-    const { data, error } = await db
-      .from("stock_movements")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .range(from, from + page - 1);
-    if (error) throw new Error(error.message);
-    const batch = (data as CloudMovementRow[] | null) ?? [];
-    rows.push(...batch);
-    if (batch.length < page) break;
-  }
-  if (!rows.length) return [];
-  const ingredientIds = [...new Set(rows.map((row) => row.ingredient_id))];
-  const eventIds = [...new Set(rows.map((row) => row.event_id).filter((id): id is number => id != null))];
-  const [{ data: ingData }, { data: eventData }] = await Promise.all([
-    db.from("ingredients").select("id, name, unit").in("id", ingredientIds),
-    eventIds.length
-      ? db.from("events").select("id, title").in("id", eventIds)
-      : Promise.resolve({ data: [] as Array<{ id: number; title: string }> }),
-  ]);
-  const ings = new Map(
-    (ingData as Array<{ id: number; name: string; unit: IngredientUnit }> | null ?? []).map((row) => [row.id, row]),
-  );
-  const titles = new Map((eventData ?? []).map((row) => [row.id, row.title]));
-  return rows.map((row) => mapCloudMovement(row, ings, titles));
-}
-
-async function listCloudShoppingLists(): Promise<ShoppingList[]> {
-  const db = getSupabase();
-  const page = 1000;
-  const lists: ShoppingListRow[] = [];
-  for (let from = 0; ; from += page) {
-    const { data, error } = await db.from("shopping_lists").select("*").range(from, from + page - 1);
-    if (error) throw new Error(error.message);
-    const batch = (data as ShoppingListRow[] | null) ?? [];
-    lists.push(...batch);
-    if (batch.length < page) break;
-  }
-  const out: ShoppingList[] = [];
-  for (const list of lists) out.push(await loadShoppingList(list));
-  return out;
-}
-
 export const cloud = {
+  ...cloudAuth,
+  ...cloudProcurement,
+
   health: async () => {
     const db = getSupabase();
     const { error } = await db.from("clients").select("id").limit(1);
     return { ok: true, db: !error };
   },
 
-  async isEmpty(): Promise<boolean> {
-    const db = getSupabase();
-    const [{ count: c }, { count: e }, { count: r }] = await Promise.all([
-      db.from("clients").select("*", { count: "exact", head: true }),
-      db.from("events").select("*", { count: "exact", head: true }),
-      db.from("recipes").select("*", { count: "exact", head: true }),
-    ]);
-    return (c ?? 0) === 0 && (e ?? 0) === 0 && (r ?? 0) === 0;
+  isEmpty: isCloudBusinessEmpty,
+
+  importBackup(plan: CloudMigrationPlan) {
+    return importBackupToSupabase(plan);
   },
 
   async clearAll(): Promise<{ ok: boolean }> {
@@ -1803,353 +1439,6 @@ export const cloud = {
     return rpcJson<PublicQuoteView>("crm_quote_public_respond", { p_token: token, p_action: action });
   },
 
-  async updateUserRole(id: number, role: string) {
-    const res = await rpcJson<{ user: AuthRpcUser }>("crm_auth_set_role", {
-      p_user_id: id,
-      p_role: role,
-    });
-    return toPublicUser(res.user);
-  },
-
-  async authStatus() {
-    const status = await rpcJson<{
-      configured: boolean;
-      user: AuthRpcUser | null;
-      hasRecovery: boolean;
-      demoAvailable?: boolean;
-    }>("crm_auth_status");
-    return {
-      configured: Boolean(status.configured),
-      user: status.user ? toPublicUser(status.user) : null,
-      hasRecovery: Boolean(status.hasRecovery),
-      demoAvailable:
-        status.demoAvailable !== false && parseDemoLoginFlag(import.meta.env.VITE_DEMO_LOGIN),
-    };
-  },
-
-  async authSetup(body: { name: string; email: string; password: string }) {
-    const name = body.name.trim();
-    const email = body.email.trim().toLowerCase();
-    if (!name) fail("El nombre es obligatorio");
-    if (!email.includes("@")) fail("Indica un email válido");
-    if (body.password.length < 8) fail("La contraseña debe tener al menos 8 caracteres");
-    const hashed = await hashPassword(body.password);
-    const recoveryCode = randomRecoveryCode();
-    const recovery = await hashPassword(normalizeRecoveryCode(recoveryCode));
-    const res = await rpcJson<AuthRpcSession>("crm_auth_setup", {
-      p_name: name,
-      p_email: email,
-      p_password_salt: hashed.salt,
-      p_password_hash: hashed.hash,
-      p_recovery_salt: recovery.salt,
-      p_recovery_hash: recovery.hash,
-    });
-    return { user: toPublicUser(res.user), token: res.token, recoveryCode };
-  },
-
-  async authLogin(body: { email: string; password: string }) {
-    const email = body.email.trim().toLowerCase();
-    const { salt } = await rpcJson<{ salt: string }>("crm_auth_login_salt", { p_email: email });
-    const hashed = await hashPassword(body.password, salt);
-    const res = await rpcJson<AuthRpcSession>("crm_auth_login", {
-      p_email: email,
-      p_password_hash: hashed.hash,
-    });
-    return { user: toPublicUser(res.user), token: res.token };
-  },
-
-  async authDemoLogin() {
-    if (!parseDemoLoginFlag(import.meta.env.VITE_DEMO_LOGIN)) {
-      fail("El acceso de prueba está desactivado");
-    }
-    try {
-      const res = await rpcJson<AuthRpcSession>("crm_auth_demo");
-      return { user: toPublicUser(res.user), token: res.token };
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "";
-      if (/crm_auth_demo|does not exist|PGRST202|schema cache/i.test(msg)) {
-        fail("Falta aplicar supabase/migrations/007_demo_login.sql en el SQL Editor de Supabase.");
-      }
-      throw e;
-    }
-  },
-
-  async authLogout() {
-    await rpcJson<{ ok: boolean }>("crm_auth_logout");
-    return { ok: true };
-  },
-
-  async authListUsers(): Promise<AuthUser[]> {
-    const rows = await rpcJson<AuthRpcUser[]>("crm_auth_users");
-    return (rows ?? []).map(toPublicUser);
-  },
-
-  async authAddUser(body: { name: string; email: string; password: string }) {
-    const name = body.name.trim();
-    const email = body.email.trim().toLowerCase();
-    if (!name) fail("El nombre es obligatorio");
-    if (!email.includes("@")) fail("Indica un email válido");
-    if (body.password.length < 8) fail("La contraseña debe tener al menos 8 caracteres");
-    const hashed = await hashPassword(body.password);
-    const res = await rpcJson<{ user: AuthRpcUser }>("crm_auth_add_user", {
-      p_name: name,
-      p_email: email,
-      p_password_salt: hashed.salt,
-      p_password_hash: hashed.hash,
-    });
-    return { user: toPublicUser(res.user) };
-  },
-
-  async authChangePassword(body: { currentPassword: string; password: string }) {
-    if (body.password.length < 8) fail("La contraseña debe tener al menos 8 caracteres");
-    const { salt } = await rpcJson<{ salt: string }>("crm_auth_password_salt");
-    const current = await hashPassword(body.currentPassword, salt);
-    const next = await hashPassword(body.password);
-    const changed = await rpcJson<{ ok?: boolean; token: string }>("crm_auth_change_password", {
-      p_current_hash: current.hash,
-      p_new_salt: next.salt,
-      p_new_hash: next.hash,
-    });
-    return { ok: true, token: changed.token };
-  },
-
-  async authDeleteUser(id: number) {
-    await rpcJson<{ ok: boolean }>("crm_auth_delete_user", { p_user_id: id });
-    return { ok: true };
-  },
-
-  async authResetUserPassword(body: { userId: number; password: string }) {
-    if (body.password.length < 8) fail("La contraseña debe tener al menos 8 caracteres");
-    const hashed = await hashPassword(body.password);
-    await rpcJson<{ ok: boolean }>("crm_auth_reset_password", {
-      p_user_id: body.userId,
-      p_new_salt: hashed.salt,
-      p_new_hash: hashed.hash,
-    });
-    return { ok: true };
-  },
-
-  async authIssueRecoveryCode() {
-    const recoveryCode = randomRecoveryCode();
-    const hashed = await hashPassword(normalizeRecoveryCode(recoveryCode));
-    await rpcJson<{ ok: boolean }>("crm_auth_set_recovery", {
-      p_code_salt: hashed.salt,
-      p_code_hash: hashed.hash,
-    });
-    return { recoveryCode };
-  },
-
-  async authRecover(body: { email: string; code: string; password: string }) {
-    const email = body.email.trim().toLowerCase();
-    if (body.password.length < 8) fail("La contraseña debe tener al menos 8 caracteres");
-    const { salt } = await rpcJson<{ salt: string }>("crm_auth_recovery_salt", { p_email: email });
-    const codeHash = await hashPassword(normalizeRecoveryCode(body.code), salt);
-    const hashed = await hashPassword(body.password);
-    const res = await rpcJson<AuthRpcSession>("crm_auth_recover", {
-      p_email: email,
-      p_code_hash: codeHash.hash,
-      p_new_salt: hashed.salt,
-      p_new_hash: hashed.hash,
-    });
-    return { user: toPublicUser(res.user), token: res.token };
-  },
-
-  listStockMovements(ingredientId?: number) {
-    return loadCloudMovements(ingredientId);
-  },
-
-  async createStockMovement(body: {
-    ingredientId: number;
-    kind: StockMovementKind;
-    qty: number;
-    note?: string | null;
-    eventId?: number | null;
-  }): Promise<StockMovement> {
-    if (!isStockMovementKind(body.kind)) fail("Tipo de movimiento no válido");
-    const delta = movementDelta(body.kind, body.qty);
-    if (delta === 0) fail("La cantidad debe ser distinta de cero");
-    const applied = await applyCloudDelta(body.ingredientId, delta, body.kind, {
-      note: body.note?.trim() || null,
-      eventId: body.eventId ?? null,
-    });
-    if (applied === 0) fail("El stock no cambió. Revisa la cantidad.");
-    const rows = await loadCloudMovements(body.ingredientId);
-    const row = rows[0];
-    if (!row) fail("No se pudo registrar el movimiento");
-    return row;
-  },
-
-  listPurchaseOrders(eventId?: number) {
-    return loadCloudOrders(eventId);
-  },
-
-  async createPurchaseOrders(eventId: number): Promise<PurchaseOrder[]> {
-    const db = getSupabase();
-    const existing = await loadCloudOrders(eventId);
-    if (existing.some((order) => isOpenPurchaseStatus(order.status))) {
-      fail("Ya hay una orden abierta para este evento. Recíbela o cancélala antes de crear otra.");
-    }
-    const { data: list, error: listErr } = await db
-      .from("shopping_lists")
-      .select("id")
-      .eq("event_id", eventId)
-      .maybeSingle();
-    const shopping = assertOk(list as { id: number } | null, listErr, "No hay lista de compras. Genérala primero.");
-    const { data: itemData, error: itemErr } = await db
-      .from("shopping_list_items")
-      .select("*")
-      .eq("shopping_list_id", shopping.id);
-    const items = assertOk(itemData as Array<{
-      ingredient_id: number;
-      quantity: number;
-      unit: IngredientUnit;
-      purchased: boolean;
-    }> | null, itemErr, "No se pudo leer la lista");
-    const ingredientIds = [...new Set(items.map((item) => item.ingredient_id))];
-    const { data: ingData } = ingredientIds.length
-      ? await db.from("ingredients").select("id, name, unit, unit_price, supplier_id").in("id", ingredientIds)
-      : { data: [] as Array<{ id: number; name: string; unit: IngredientUnit; unit_price: number | null; supplier_id: number | null }> };
-    const byId = new Map((ingData ?? []).map((row) => [row.id, row]));
-    const groups = pendingOrderGroups(
-      items.map((item) => {
-        const ing = byId.get(item.ingredient_id);
-        return {
-          ingredientId: item.ingredient_id,
-          name: ing?.name ?? "Ingrediente",
-          unit: item.unit,
-          quantity: item.quantity,
-          unitPrice: ing?.unit_price ?? null,
-          supplierId: ing?.supplier_id ?? null,
-          purchased: item.purchased,
-          catalogUnit: ing?.unit ?? item.unit,
-        };
-      }),
-    );
-    if (!groups.length) fail("No hay ítems pendientes para ordenar.");
-    const createdIds: number[] = [];
-    for (const group of groups) {
-      const { data, error } = await db
-        .from("purchase_orders")
-        .insert({ supplier_id: group.supplierId, event_id: eventId, status: "enviada" })
-        .select("id")
-        .single();
-      const order = assertOk(data as { id: number } | null, error, "No se pudo crear la orden");
-      const { error: linesErr } = await db.from("purchase_order_items").insert(
-        group.lines.map((line) => ({
-          purchase_order_id: order.id,
-          ingredient_id: line.ingredientId,
-          quantity: line.quantity,
-          unit: line.unit,
-          unit_price: line.unitPrice,
-          received_qty: 0,
-        })),
-      );
-      if (linesErr) throw new Error(linesErr.message);
-      createdIds.push(order.id);
-    }
-    const orders = await loadCloudOrders(eventId);
-    return orders.filter((order) => createdIds.includes(order.id));
-  },
-
-  async receivePurchaseOrder(
-    id: number,
-    body: {
-      invoiceNumber?: string | null;
-      invoiceTotal?: number | null;
-      items: Array<{ id: number; receivedQty: number }>;
-    },
-  ): Promise<PurchaseOrder> {
-    const db = getSupabase();
-    const orders = await loadCloudOrders();
-    const order = orders.find((row) => row.id === id);
-    if (!order) fail("Orden no encontrada");
-    if (order.status === "cancelada") fail("La orden está cancelada");
-    const requested = new Map(body.items.map((item) => [item.id, item.receivedQty]));
-    const list = order.eventId
-      ? (
-          await db.from("shopping_lists").select("id").eq("event_id", order.eventId).maybeSingle()
-        ).data as { id: number } | null
-      : null;
-    let receivedSomething = false;
-    for (const item of order.items) {
-      const target = requested.has(item.id) ? (requested.get(item.id) as number) : item.quantity;
-      if (target + 1e-9 < item.receivedQty) fail(`No se puede recibir menos de lo ya ingresado en ${item.name}`);
-      const add = roundQty(target - item.receivedQty);
-      if (!(add > 0)) continue;
-      let alreadyPurchased = false;
-      if (list) {
-        const { data: line } = await db
-          .from("shopping_list_items")
-          .select("purchased")
-          .eq("shopping_list_id", list.id)
-          .eq("ingredient_id", item.ingredientId)
-          .maybeSingle();
-        alreadyPurchased = Boolean((line as { purchased: boolean } | null)?.purchased);
-      }
-      if (!(alreadyPurchased && item.receivedQty === 0)) {
-        const { data: ing, error: ingErr } = await db
-          .from("ingredients")
-          .select("unit, name")
-          .eq("id", item.ingredientId)
-          .maybeSingle();
-        const catalog = assertOk(
-          ing as { unit: IngredientUnit; name: string } | null,
-          ingErr,
-          "Ingrediente no encontrado",
-        );
-        const delta = convertQuantity(add, item.unit, catalog.unit);
-        if (delta == null) {
-          fail(`No se puede sumar ${catalog.name}: la unidad de la orden no coincide con el catálogo`);
-        }
-        await applyCloudDelta(item.ingredientId, delta, "recepcion", {
-          note: `Recepción orden #${id}`,
-          eventId: order.eventId,
-          purchaseOrderId: id,
-        });
-      }
-      const { error: qtyErr } = await db
-        .from("purchase_order_items")
-        .update({ received_qty: roundQty(item.receivedQty + add) })
-        .eq("id", item.id);
-      if (qtyErr) throw new Error(qtyErr.message);
-      if (list) {
-        await db
-          .from("shopping_list_items")
-          .update({ purchased: true })
-          .eq("shopping_list_id", list.id)
-          .eq("ingredient_id", item.ingredientId);
-      }
-      receivedSomething = true;
-    }
-    if (!receivedSomething) fail("Indica cuánto recibiste");
-    const freshList = await loadCloudOrders(order.eventId ?? undefined);
-    const fresh = freshList.find((row) => row.id === id);
-    if (!fresh) fail("Orden no encontrada");
-    const complete = fresh.items.every((item) => item.receivedQty + 1e-9 >= item.quantity);
-    const invoiceNumber =
-      body.invoiceNumber != null && String(body.invoiceNumber).trim() !== ""
-        ? String(body.invoiceNumber).trim()
-        : fresh.invoiceNumber;
-    const invoiceTotal =
-      body.invoiceTotal != null && Number.isFinite(Number(body.invoiceTotal))
-        ? Number(body.invoiceTotal)
-        : fresh.invoiceTotal;
-    const { error: upErr } = await db
-      .from("purchase_orders")
-      .update({
-        status: complete ? "recibida" : "enviada",
-        received_at: complete ? new Date().toISOString() : fresh.receivedAt,
-        invoice_number: invoiceNumber,
-        invoice_total: invoiceTotal,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", id);
-    if (upErr) throw new Error(upErr.message);
-    const updated = (await loadCloudOrders(order.eventId ?? undefined)).find((row) => row.id === id);
-    if (!updated) fail("Orden no encontrada");
-    return updated;
-  },
-
   async exportSnapshot(): Promise<Record<string, unknown>> {
     const [
       clients,
@@ -2247,21 +1536,6 @@ export const cloud = {
     );
     if (error) throw new Error(error.message);
     return next;
-  },
-
-  async cancelPurchaseOrder(id: number): Promise<PurchaseOrder> {
-    const orders = await loadCloudOrders();
-    const order = orders.find((row) => row.id === id);
-    if (!order) fail("Orden no encontrada");
-    if (order.items.some((item) => item.receivedQty > 0)) {
-      fail("Ya hay cantidades recibidas. No se puede cancelar.");
-    }
-    const { error } = await getSupabase()
-      .from("purchase_orders")
-      .update({ status: "cancelada", updated_at: new Date().toISOString() })
-      .eq("id", id);
-    if (error) throw new Error(error.message);
-    return { ...order, status: "cancelada" };
   },
 };
 

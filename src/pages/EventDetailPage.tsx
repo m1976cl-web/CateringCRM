@@ -15,14 +15,16 @@ import {
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { FormField } from "../components/FormField";
 import { PageHeader } from "../components/EmptyState";
-import { QuoteBadge } from "../components/StatusBadge";
+import { EventMenuSection, type EventMenuRow } from "../components/events/EventMenuSection";
+import { EventOpsSection } from "../components/events/EventOpsSection";
+import { EventReadinessPanel } from "../components/events/EventReadinessPanel";
 import { clearFieldValidity, onFieldInvalid, scrollToId } from "../formValidity";
 import { COPY_CREATED_NOTICE, duplicateEvent } from "../../shared/duplicate";
 import { FLOW_COPY } from "../../shared/flowUsability";
 import { recipeFitsService } from "../../shared/recipeMeta";
 import { estimateFoodCost } from "../../shared/shopping";
-import { buildEventOperatingResult, isOpenPurchaseStatus } from "../../shared/procurement";
-import { shoppingStatusLabel, type ShoppingReadiness } from "../../shared/eventReadiness";
+import { buildEventOperatingResult } from "../../shared/procurement";
+import { type ShoppingReadiness } from "../../shared/eventReadiness";
 import { eventReadyText, STOCK_SHORT_PREFIX } from "../../shared/eventConsumption";
 import { whatsappPhoneUrl, whatsappTextUrl } from "../whatsapp";
 import {
@@ -44,29 +46,15 @@ import {
 import {
   DIETARY_TAGS,
   DIETARY_TAG_LABELS,
-  EXPENSE_CATEGORIES,
-  EXPENSE_CATEGORY_LABELS,
-  STAFF_ROLES,
-  STAFF_ROLE_LABELS,
   defaultPackingItems,
-  recipeConflicts,
   sumExpenses,
   type DietaryTag,
   type EventExpense,
   type EventStaff,
-  type ExpenseCategory,
   type PackingItem,
-  type StaffRole,
 } from "../../shared/ops";
 
-type MenuRow = {
-  key: string;
-  recipeId: number;
-  serviceType: ServiceType;
-  portions: number;
-  /** Si true, las porciones siguen el nº de asistentes. */
-  syncAttendees: boolean;
-};
+type MenuRow = EventMenuRow;
 
 let menuKeySeq = 0;
 function nextMenuKey() {
@@ -599,219 +587,21 @@ export function EventDetailPage() {
       </div>
 
       {!isNew && eventId ? (
-        <section className="panel" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>Listo para el día</h2>
-          <ul className="ops-checklist">
-            <li>
-              <span>
-                <strong>Hoja del día</strong>
-                <span className="meta"> Fecha, menú, alergias, packing y personal</span>
-              </span>
-              <Link className="btn" to={`/eventos/${eventId}/hoja`}>
-                Hoja del día
-              </Link>
-            </li>
-            <li>
-              <span>
-                <strong>Menú</strong>
-                <span className="meta">
-                  {" "}
-                  {menu.length
-                    ? `${menu.length} receta(s) en ${services.length} servicio(s)`
-                    : "Falta armar el menú"}
-                </span>
-              </span>
-              <span className={`badge ${menu.length ? "tone-good" : "tone-warn"}`}>
-                {menu.length ? "Listo" : "Pendiente"}
-              </span>
-            </li>
-            <li>
-              <span>
-                <strong>Compras</strong>
-                <span className="meta"> {shoppingStatusLabel(shoppingState, menu.length)}</span>
-              </span>
-              {menu.length ? (
-                <span className="page-actions">
-                  <span className={`badge ${shoppingState === "done" ? "tone-good" : "tone-warn"}`}>
-                    {shoppingState === "done" ? "Listo" : "Pendiente"}
-                  </span>
-                  <Link className="btn" to={`/compras/${eventId}`}>
-                    Ver compras
-                  </Link>
-                </span>
-              ) : (
-                <span className="badge tone-neutral">—</span>
-              )}
-            </li>
-            <li>
-              <span>
-                <strong>Cotización</strong>
-                <span className="meta">
-                  {" "}
-                  {eventQuotes.length
-                    ? `${eventQuotes.length} guardada(s)${
-                        latestQuote?.status === "aceptada"
-                          ? " · aceptada"
-                          : latestQuoteMoney && latestQuoteMoney.deposit > 0
-                            ? ` · pagado ${formatMoney(latestQuoteMoney.deposit)}`
-                            : ""
-                      }`
-                    : "Aún no hay propuesta"}
-                </span>
-              </span>
-              {latestQuote ? (
-                <span className="page-actions">
-                  <QuoteBadge status={latestQuote.status} />
-                  <Link className="btn" to={`/cotizaciones?cotizacion=${latestQuote.id}`}>
-                    Abrir cotización
-                  </Link>
-                </span>
-              ) : (
-                <Link className="btn" to={`/cotizaciones?eventId=${eventId}`}>
-                  Cotizar
-                </Link>
-              )}
-            </li>
-            <li>
-              <span>
-                <strong>Pagos</strong>
-                <span className="meta">
-                  {" "}
-                  {quoteMoneyTotals.billed > 0
-                    ? `Pagado ${formatMoney(quoteMoneyTotals.paid)} · saldo ${formatMoney(quoteMoneyTotals.balance)}`
-                    : "Se calcula sobre cotizaciones aceptadas"}
-                </span>
-              </span>
-              <span
-                className={`badge ${
-                  quoteMoneyTotals.billed <= 0
-                    ? "tone-neutral"
-                    : quoteMoneyTotals.balance <= 0
-                      ? "tone-good"
-                      : "tone-warn"
-                }`}
-              >
-                {quoteMoneyTotals.billed <= 0
-                  ? "—"
-                  : quoteMoneyTotals.balance <= 0
-                    ? "Saldado"
-                    : formatMoney(quoteMoneyTotals.balance)}
-              </span>
-            </li>
-            <li>
-              <span>
-                <strong>Packing</strong>
-                <span className="meta">
-                  {" "}
-                  {packingItems.filter((p) => p.packed).length}/{packingItems.length} listos
-                </span>
-              </span>
-              <span
-                className={`badge ${
-                  packingItems.length && packingItems.every((p) => p.packed)
-                    ? "tone-good"
-                    : "tone-warn"
-                }`}
-              >
-                {packingItems.length && packingItems.every((p) => p.packed) ? "Listo" : "Pendiente"}
-              </span>
-            </li>
-            <li>
-              <span>
-                <strong>Producción</strong>
-                <span className="meta"> Ingredientes de cada receta</span>
-              </span>
-              {menu.length ? (
-                <Link className="btn" to={`/eventos/${eventId}/produccion`}>
-                  Abrir hoja
-                </Link>
-              ) : (
-                <span className="badge tone-neutral">—</span>
-              )}
-            </li>
-            <li>
-              <span>
-                <strong>Stock del menú</strong>
-                <span className="meta">
-                  {" "}
-                  {stockConsumed
-                    ? "Ya se descontó al marcar realizado"
-                    : "Se descuenta una sola vez al pasar a realizado"}
-                </span>
-              </span>
-              <span className={`badge ${stockConsumed ? "tone-good" : "tone-neutral"}`}>
-                {stockConsumed ? "Descontado" : "Pendiente"}
-              </span>
-            </li>
-            <li>
-              <span>
-                <strong>Aviso al cliente</strong>
-                <span className="meta"> Fecha, lugar y saldo</span>
-              </span>
-              <a className="btn" href={readyHref} target="_blank" rel="noreferrer">
-                WhatsApp
-              </a>
-            </li>
-          </ul>
-        </section>
-      ) : null}
-
-      {!isNew && eventId ? (
-        <section className="panel" style={{ marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>Resultado del evento</h2>
-          <div className="stat-grid">
-            <div className="stat">
-              <strong>{operating.revenue > 0 ? formatMoney(operating.revenue) : "—"}</strong>
-              <span>
-                {operating.revenueSource === "aceptada"
-                  ? "Venta aceptada"
-                  : operating.revenueSource === "estimada"
-                    ? "Venta estimada"
-                    : "Sin venta"}
-              </span>
-            </div>
-            <div className="stat">
-              <strong>{formatMoney(operating.estimatedFood)}</strong>
-              <span>Ingredientes estimados</span>
-            </div>
-            <div className="stat">
-              <strong>{formatMoney(operating.actualFood)}</strong>
-              <span>Compras recibidas</span>
-            </div>
-            <div className="stat">
-              <strong>{formatMoney(operating.otherCosts)}</strong>
-              <span>Otros gastos</span>
-            </div>
-            <div className="stat">
-              <strong>{operating.margin == null ? "—" : formatMoney(operating.margin)}</strong>
-              <span>
-                Margen{operating.marginPct != null ? ` ${operating.marginPct}%` : ""}
-              </span>
-            </div>
-          </div>
-          <p className="meta">
-            El margen resta lo recibido en órdenes y los gastos del evento
-            {operating.revenueSource === "aceptada" ? " a la cotización aceptada" : " a la venta estimada"}.
-            {operating.invoiced > 0 ? ` Facturas de proveedor: ${formatMoney(operating.invoiced)}.` : ""}
-            {operating.openOrders > 0
-              ? ` Hay ${operating.openOrders} orden(es) sin cerrar.`
-              : ""}
-          </p>
-          {purchaseOrders.some((order) => isOpenPurchaseStatus(order.status)) ? (
-            <ul className="meta" style={{ marginTop: 0 }}>
-              {purchaseOrders
-                .filter((order) => isOpenPurchaseStatus(order.status))
-                .map((order) => (
-                  <li key={order.id}>
-                    {order.supplierName || "Sin proveedor"} · {order.items.length} ítem(s)
-                  </li>
-                ))}
-            </ul>
-          ) : null}
-          <Link className="btn" to={`/compras/${eventId}`}>
-            Ver compras y órdenes
-          </Link>
-        </section>
+        <EventReadinessPanel
+          eventId={eventId}
+          menuCount={menu.length}
+          servicesCount={services.length}
+          shoppingState={shoppingState}
+          eventQuotes={eventQuotes}
+          latestQuote={latestQuote}
+          latestQuoteDeposit={latestQuoteMoney?.deposit ?? 0}
+          quoteMoneyTotals={quoteMoneyTotals}
+          packingItems={packingItems}
+          stockConsumed={stockConsumed}
+          readyHref={readyHref}
+          operating={operating}
+          purchaseOrders={purchaseOrders}
+        />
       ) : null}
 
       <form
@@ -921,169 +711,19 @@ export function EventDetailPage() {
           </div>
         </div>
 
-        <section className="menu-planner">
-          <div className="page-header" style={{ marginBottom: 12 }}>
-            <div>
-              <h2 style={{ margin: 0, fontSize: "1.15rem" }}>Planificar menú</h2>
-              <p className="meta" style={{ margin: "6px 0 0" }}>
-                Para cada servicio, elige recetas y porciones (por defecto = asistentes).
-              </p>
-            </div>
-            {menu.length > 0 ? (
-              <button type="button" className="btn ghost" onClick={syncAllPortions}>
-                Porciones = {attendees} asistentes
-              </button>
-            ) : null}
-          </div>
-
-          {services.length === 0 ? (
-            <p className="meta">Elige arriba al menos un servicio: desayuno, almuerzo, cena u otro.</p>
-          ) : null}
-
-          {!recipes.length ? (
-            <div className="empty-inline">
-              <p className="meta">
-                No hay recetas todavía.{" "}
-                <Link to="/recetas">Crear recetas</Link> con ingredientes y rendimiento.
-              </p>
-            </div>
-          ) : null}
-
-          <div className="stack">
-            {services.map((service) => {
-              const rows = menuByService.get(service) ?? [];
-              return (
-                <div key={service} className="service-block">
-                  <div className="service-block-head">
-                    <h3>{SERVICE_TYPE_LABELS[service]}</h3>
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={!recipes.length}
-                      onClick={() => addRecipeToService(service)}
-                    >
-                      Agregar receta
-                    </button>
-                  </div>
-
-                  {rows.length === 0 ? (
-                    <p className="meta">
-                      Este servicio todavía no tiene recetas. Agrega una para incluirlo en las compras.
-                    </p>
-                  ) : (
-                    <div className="stack" style={{ gap: 10 }}>
-                      {rows.map((row) => {
-                        const recipe = recipes.find((r) => r.id === row.recipeId);
-                        const options = recipes.filter(
-                          (r) =>
-                            r.id === row.recipeId ||
-                            recipeFitsService(r.suitableServices, service),
-                        );
-                        const list = options.length ? options : recipes;
-                        const scale =
-                          recipe && recipe.yieldPortions > 0
-                            ? row.portions / recipe.yieldPortions
-                            : 1;
-                        const conflicts = recipe
-                          ? recipeConflicts(recipe.allergenTags ?? [], dietaryTags)
-                          : [];
-                        return (
-                          <div key={row.key} className="menu-row">
-                            <FormField label="Receta">
-                              <select
-                                value={row.recipeId}
-                                onChange={(e) =>
-                                  updateMenuRow(row.key, {
-                                    recipeId: Number(e.target.value),
-                                  })
-                                }
-                              >
-                                {list.map((r) => (
-                                  <option key={r.id} value={r.id}>
-                                    {r.name}
-                                    {r.category ? ` (${r.category})` : ""} — rinde{" "}
-                                    {r.yieldPortions}
-                                  </option>
-                                ))}
-                              </select>
-                            </FormField>
-                            {conflicts.length ? (
-                              <p className="error-inline" style={{ margin: "0 0 8px" }}>
-                                Conflicto con dieta del evento:{" "}
-                                {conflicts.map((t) => DIETARY_TAG_LABELS[t]).join(", ")}
-                              </p>
-                            ) : null}
-                            <FormField
-                              label="Porciones"
-                              hint={
-                                row.syncAttendees
-                                  ? "Sigue a los asistentes"
-                                  : "Fijada a mano"
-                              }
-                            >
-                              <input
-                                type="number"
-                                min={1}
-                                value={row.portions}
-                                onChange={(e) =>
-                                  updateMenuRow(row.key, {
-                                    portions: Math.max(1, Number(e.target.value)),
-                                    syncAttendees: false,
-                                  })
-                                }
-                              />
-                            </FormField>
-                            <div className="menu-row-meta">
-                              <span className="meta">
-                                Escala ×{scale.toFixed(2)}
-                                {recipe
-                                  ? ` (base ${recipe.yieldPortions} → ${row.portions})`
-                                  : ""}
-                              </span>
-                              <div className="page-actions">
-                                {!row.syncAttendees ? (
-                                  <button
-                                    type="button"
-                                    className="btn ghost"
-                                    onClick={() =>
-                                      updateMenuRow(row.key, {
-                                        portions: attendees,
-                                        syncAttendees: true,
-                                      })
-                                    }
-                                  >
-                                    = asistentes
-                                  </button>
-                                ) : null}
-                                <button
-                                  type="button"
-                                  className="btn danger"
-                                  onClick={() => removeMenuRow(row.key)}
-                                >
-                                  Quitar
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="menu-summary">
-            <strong>
-              Para {attendees} persona{attendees === 1 ? "" : "s"}
-            </strong>
-            <span className="meta">
-              {summaryParts.length ? summaryParts.join(" · ") : "Sin servicios"}
-              {menu.length > 0 ? " → listo para generar compras" : ""}
-            </span>
-          </div>
-        </section>
+        <EventMenuSection
+          services={services}
+          recipes={recipes}
+          menu={menu}
+          menuByService={menuByService}
+          attendees={attendees}
+          dietaryTags={dietaryTags}
+          summaryParts={summaryParts}
+          onSyncAllPortions={syncAllPortions}
+          onAddRecipeToService={addRecipeToService}
+          onUpdateMenuRow={updateMenuRow}
+          onRemoveMenuRow={removeMenuRow}
+        />
 
         <div className="form-actions">
           <button className="btn primary" type="submit" disabled={saving}>
@@ -1227,212 +867,15 @@ export function EventDetailPage() {
           </FormField>
         </div>
 
-        <section>
-          <h3 style={{ marginBottom: 8 }}>Lista de packing / montaje</h3>
-          <p className="meta" style={{ marginTop: 0 }}>
-            Marca lo que ya está listo para cargar. Se imprime en la hoja del día y en la hoja de producción.
-          </p>
-          {packingItems.map((item, idx) => (
-            <div key={item.id} className="inline-row" style={{ marginBottom: 8, alignItems: "center" }}>
-              <label className="inline-row" style={{ flex: 1 }}>
-                <input
-                  type="checkbox"
-                  checked={item.packed}
-                  onChange={(e) => {
-                    const next = [...packingItems];
-                    next[idx] = { ...item, packed: e.target.checked };
-                    setPackingItems(next);
-                  }}
-                />
-                <input
-                  value={item.label}
-                  onChange={(e) => {
-                    const next = [...packingItems];
-                    next[idx] = { ...item, label: e.target.value };
-                    setPackingItems(next);
-                  }}
-                />
-              </label>
-              <input
-                type="number"
-                min={1}
-                style={{ maxWidth: 80 }}
-                value={item.quantity}
-                onChange={(e) => {
-                  const next = [...packingItems];
-                  next[idx] = { ...item, quantity: Math.max(1, Number(e.target.value) || 1) };
-                  setPackingItems(next);
-                }}
-              />
-              <button
-                type="button"
-                className="btn danger"
-                onClick={() => setPackingItems(packingItems.filter((_, i) => i !== idx))}
-              >
-                Quitar
-              </button>
-            </div>
-          ))}
-          <button
-            type="button"
-            className="btn"
-            onClick={() =>
-              setPackingItems([
-                ...packingItems,
-                {
-                  id: Math.max(0, ...packingItems.map((p) => p.id)) + 1,
-                  label: "",
-                  quantity: 1,
-                  packed: false,
-                },
-              ])
-            }
-          >
-            Agregar ítem
-          </button>
-        </section>
-
-        <section>
-          <h3 style={{ marginBottom: 8 }}>Gastos del evento</h3>
-          <p className="meta" style={{ marginTop: 0 }}>
-            Transporte, personal extra, arriendo… se restan del precio de venta para ver el margen real.
-            {extraCost > 0 ? ` Extra acumulado: ${formatMoney(extraCost)}.` : ""}
-          </p>
-          {expenses.map((row, idx) => (
-            <div key={row.id} className="inline-row" style={{ marginBottom: 8 }}>
-              <FormField label="Descripción">
-                <input
-                  value={row.description}
-                  onChange={(e) => {
-                    const next = [...expenses];
-                    next[idx] = { ...row, description: e.target.value };
-                    setExpenses(next);
-                  }}
-                />
-              </FormField>
-              <FormField label="Monto">
-                <input
-                  type="number"
-                  min={0}
-                  value={row.amount}
-                  onChange={(e) => {
-                    const next = [...expenses];
-                    next[idx] = { ...row, amount: Math.max(0, Number(e.target.value) || 0) };
-                    setExpenses(next);
-                  }}
-                />
-              </FormField>
-              <FormField label="Tipo">
-                <select
-                  value={row.category}
-                  onChange={(e) => {
-                    const next = [...expenses];
-                    next[idx] = { ...row, category: e.target.value as ExpenseCategory };
-                    setExpenses(next);
-                  }}
-                >
-                  {EXPENSE_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {EXPENSE_CATEGORY_LABELS[c]}
-                    </option>
-                  ))}
-                </select>
-              </FormField>
-              <button
-                type="button"
-                className="btn danger"
-                onClick={() => setExpenses(expenses.filter((_, i) => i !== idx))}
-              >
-                Quitar
-              </button>
-            </div>
-          ))}
-          <button
-            type="button"
-            className="btn"
-            onClick={() =>
-              setExpenses([
-                ...expenses,
-                {
-                  id: Math.max(0, ...expenses.map((x) => x.id)) + 1,
-                  description: "",
-                  amount: 0,
-                  category: "otro",
-                },
-              ])
-            }
-          >
-            Agregar gasto
-          </button>
-        </section>
-
-        <section>
-          <h3 style={{ marginBottom: 8 }}>Personal del servicio</h3>
-          {staff.map((row, idx) => (
-            <div key={row.id} className="inline-row" style={{ marginBottom: 8 }}>
-              <FormField label="Nombre">
-                <input
-                  value={row.name}
-                  onChange={(e) => {
-                    const next = [...staff];
-                    next[idx] = { ...row, name: e.target.value };
-                    setStaff(next);
-                  }}
-                />
-              </FormField>
-              <FormField label="Rol">
-                <select
-                  value={row.role}
-                  onChange={(e) => {
-                    const next = [...staff];
-                    next[idx] = { ...row, role: e.target.value as StaffRole };
-                    setStaff(next);
-                  }}
-                >
-                  {STAFF_ROLES.map((r) => (
-                    <option key={r} value={r}>
-                      {STAFF_ROLE_LABELS[r]}
-                    </option>
-                  ))}
-                </select>
-              </FormField>
-              <FormField label="Notas">
-                <input
-                  value={row.notes ?? ""}
-                  onChange={(e) => {
-                    const next = [...staff];
-                    next[idx] = { ...row, notes: e.target.value || null };
-                    setStaff(next);
-                  }}
-                />
-              </FormField>
-              <button
-                type="button"
-                className="btn danger"
-                onClick={() => setStaff(staff.filter((_, i) => i !== idx))}
-              >
-                Quitar
-              </button>
-            </div>
-          ))}
-          <button
-            type="button"
-            className="btn"
-            onClick={() =>
-              setStaff([
-                ...staff,
-                {
-                  id: Math.max(0, ...staff.map((x) => x.id)) + 1,
-                  name: "",
-                  role: "servicio",
-                  notes: null,
-                },
-              ])
-            }
-          >
-            Agregar persona
-          </button>
-        </section>
+        <EventOpsSection
+          packingItems={packingItems}
+          setPackingItems={setPackingItems}
+          expenses={expenses}
+          setExpenses={setExpenses}
+          extraCost={extraCost}
+          staff={staff}
+          setStaff={setStaff}
+        />
 
         <div className="form-actions">
           <button className="btn primary" type="submit" disabled={saving}>

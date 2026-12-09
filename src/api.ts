@@ -1,4 +1,5 @@
 import type { EventReadiness } from "../shared/eventReadiness";
+import { buildCloudMigrationPlan, type CloudMigrationInput } from "../shared/cloudMigration";
 import type { DietaryTag, EventExpense, EventStaff, PackingItem } from "../shared/ops";
 import type { PurchaseOrderStatus, StockMovementKind } from "../shared/procurement";
 import type { TeamRole } from "../shared/roles";
@@ -313,6 +314,11 @@ export function canClearAllData(): boolean {
 /** Restaurar un archivo reemplaza el localStorage. En nube o servidor no se hace. */
 export function canRestoreBackup(mode: DataMode = getDataMode()): boolean {
   return mode === "static";
+}
+
+/** Migrar un respaldo o datos locales hacia Supabase cuando la nube está vacía. */
+export function canMigrateToCloud(mode: DataMode = getDataMode()): boolean {
+  return mode === "supabase";
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -769,6 +775,23 @@ export const api = {
     const result = restoreBackupJson(json, localStorage);
     if (!result.ok) throw new Error(result.error);
     return { ok: true };
+  },
+  importCloudBackup: async (collections: CloudMigrationInput): Promise<{
+    clients: number;
+    events: number;
+    recipes: number;
+    quotes: number;
+  }> => {
+    if (!usingSupabase()) {
+      throw new Error("La migración a la nube solo está disponible en modo Supabase.");
+    }
+    const planned = buildCloudMigrationPlan(collections);
+    if (!planned.ok) throw new Error(planned.error);
+    const result = await cloud.importBackup(planned.plan);
+    if (planned.plan.companySettings) {
+      saveCompanySettings(planned.plan.companySettings);
+    }
+    return result;
   },
 };
 
