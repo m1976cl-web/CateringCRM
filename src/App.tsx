@@ -17,6 +17,7 @@ import { ProductionPage } from "./pages/ProductionPage";
 import { WeekProductionPage } from "./pages/WeekProductionPage";
 import { DaySheetPage } from "./pages/DaySheetPage";
 import { CollectionsPage } from "./pages/CollectionsPage";
+import { ReportsPage } from "./pages/ReportsPage";
 import { PublicQuotePage } from "./pages/PublicQuotePage";
 
 export default function App() {
@@ -42,6 +43,7 @@ export default function App() {
           <Route path="/produccion-semanal" element={<WeekProductionPage />} />
           <Route path="/cotizaciones" element={<QuotesPage />} />
           <Route path="/cobranza" element={<CollectionsPage />} />
+          <Route path="/reportes" element={<ReportsPage />} />
           <Route path="/ajustes" element={<SettingsPage />} />
           <Route path="*" element={<NotFound />} />
         </Route>
