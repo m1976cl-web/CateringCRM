@@ -85,6 +85,7 @@ CateringCRM detecta automáticamente dónde guardar los datos según este orden 
 - **Avisos automáticos:**
   - Recordatorio si llevas más de 7 días sin descargar un respaldo JSON.
   - Aviso si estás usando el modo estático local (con acceso directo para conectar Supabase) o en modo demostración.
+  - Actualización automática de versión PWA: al volver a la pestaña o recibir un despliegue nuevo, la app recarga sola si no estás editando un formulario (o muestra **Hay una nueva versión de CateringCRM disponible** con botón **Actualizar ahora**).
 
 ---
 
@@ -315,3 +316,4 @@ Cada mejora o cambio funcional debe añadir una fila aquí indicando fecha, alca
 | --- | --- | --- | --- |
 | 2026-12-09 | Base completa (Fases 1–5, PRs #31–#34) | Creación inicial del manual completo: roles, bodega y movimientos, producción semanal, compras consolidadas, cotizaciones con versiones y `/p/:token`, cobranza, reportes/CSV y migración guiada a Supabase. | Todas (secciones 1–14) |
 | 2026-12-09 | Acceso en la app (`/manual`) | Se agregó la ruta `/manual`, el enlace **Manual** en el menú principal (visible para todos los roles), el botón **Manual de uso** en `/ajustes` y buscador interactivo conectado directo a `docs/manual-de-usuario.md`. | Sección 3, Registro de actualizaciones |
+| 2026-12-09 | Actualización PWA automática | La app verifica despliegues nuevos al volver a la pestaña y recarga automáticamente (o muestra el botón **Actualizar ahora** si estás editando un campo). | Sección 3, Registro de actualizaciones |
