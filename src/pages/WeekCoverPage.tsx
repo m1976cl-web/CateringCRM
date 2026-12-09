@@ -204,6 +204,9 @@ export function WeekCoverPage() {
         <Link className="btn" to="/compras">
           Lista de compras
         </Link>
+        <Link className="btn" to="/produccion-semanal">
+          Producción semanal
+        </Link>
         {showMoney ? (
           <>
             <Link className="btn" to="/cotizaciones">

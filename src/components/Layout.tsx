@@ -13,6 +13,7 @@ const operationLinks = [
   { to: "/eventos", label: "Eventos" },
   { to: "/calendario", label: "Calendario" },
   { to: "/compras", label: "Compras" },
+  { to: "/produccion-semanal", label: "Producción" },
   { to: "/cotizaciones", label: "Cotizaciones" },
   { to: "/cobranza", label: "Cobranza" },
 ];
