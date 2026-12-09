@@ -1,20 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   api,
   formatDate,
+  formatDateOnly,
   formatMoney,
   type EventSummary,
+  type Ingredient,
   type PurchaseOrder,
+  type Recipe,
   type ShoppingList,
   type Supplier,
 } from "../api";
 import { EmptyState, PageHeader } from "../components/EmptyState";
+import { StatusBadge } from "../components/StatusBadge";
 import { useAuth } from "../components/AuthGate";
+import { useConsolidatedEvents } from "../useConsolidatedEvents";
 import { canEditPrices } from "../../shared/roles";
 import { PURCHASE_ORDER_STATUS_LABELS } from "../../shared/procurement";
 import { SERVICE_TYPE_LABELS } from "../../shared/types";
 import { FLOW_COPY, shoppingPendingLine } from "../../shared/flowUsability";
+import { buildConsolidatedShopping } from "../../shared/consolidatedOps";
 import {
   buildShoppingShare,
   groupShoppingItems,
@@ -24,12 +30,20 @@ import {
   type ShoppingShareSheet,
 } from "../../shared/shoppingShare";
 
+type ShoppingScope = "evento" | "consolidado";
+
 export function ShoppingPage() {
   const { user } = useAuth();
   const canBuy = canEditPrices(user.role);
   const { eventId: eventIdParam } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [scope, setScope] = useState<ShoppingScope>(() =>
+    !eventIdParam && searchParams.get("modo") === "consolidado" ? "consolidado" : "evento",
+  );
   const [events, setEvents] = useState<EventSummary[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [selectedId, setSelectedId] = useState(eventIdParam ?? "");
   const [list, setList] = useState<ShoppingList | null>(null);
   const [menuCount, setMenuCount] = useState(0);
@@ -39,15 +53,41 @@ export function ShoppingPage() {
   const [emptyMenu, setEmptyMenu] = useState(false);
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [printMode, setPrintMode] = useState(false);
+  const [subtractStock, setSubtractStock] = useState(true);
+
+  const {
+    startDate,
+    setStartDate,
+    endDate,
+    setEndDate,
+    includeDrafts,
+    setIncludeDrafts,
+    rangeEvents,
+    selectedEvents,
+    excludedIds,
+    toggleEvent,
+    loadingDetails,
+    detailError,
+  } = useConsolidatedEvents(events, {
+    start: searchParams.get("desde"),
+    end: searchParams.get("hasta"),
+  });
 
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
-        const [rows, supplierRows] = await Promise.all([api.listEvents(), api.listSuppliers()]);
+        const [rows, supplierRows, recipeRows, ingredientRows] = await Promise.all([
+          api.listEvents(),
+          api.listSuppliers(),
+          api.listRecipes(),
+          api.listIngredients(),
+        ]);
         if (!alive) return;
         setEvents(rows);
         setSuppliers(supplierRows);
+        setRecipes(recipeRows);
+        setIngredients(ingredientRows);
         if (!selectedId && rows[0]) setSelectedId(String(rows[0].id));
       } catch (e) {
         if (alive) setError(e instanceof Error ? e.message : "No se pudieron cargar los eventos de compras.");
@@ -61,10 +101,14 @@ export function ShoppingPage() {
   }, []);
 
   useEffect(() => {
-    if (eventIdParam) setSelectedId(eventIdParam);
+    if (eventIdParam) {
+      setSelectedId(eventIdParam);
+      setScope("evento");
+    }
   }, [eventIdParam]);
 
   useEffect(() => {
+    if (scope !== "evento") return;
     if (!selectedId) {
       setList(null);
       setOrders([]);
@@ -107,7 +151,7 @@ export function ShoppingPage() {
     return () => {
       alive = false;
     };
-  }, [selectedId]);
+  }, [selectedId, scope]);
 
   useEffect(() => {
     if (!list) setPrintMode(false);
@@ -130,6 +174,59 @@ export function ShoppingPage() {
     [list, selectedEvent],
   );
   const listTitle = selectedEvent?.title ?? "";
+
+  const consolidated = useMemo(
+    () =>
+      buildConsolidatedShopping({
+        events: selectedEvents,
+        recipes,
+        ingredients,
+        subtractStock,
+      }),
+    [selectedEvents, recipes, ingredients, subtractStock],
+  );
+  const consolidatedTitle = useMemo(() => {
+    const countLabel =
+      selectedEvents.length === 1 ? "1 evento" : `${selectedEvents.length} eventos`;
+    return `Del ${formatDateOnly(`${startDate}T12:00:00`)} al ${formatDateOnly(`${endDate}T12:00:00`)} (${countLabel})`;
+  }, [startDate, endDate, selectedEvents.length]);
+  const consolidatedShare = useMemo(
+    () =>
+      selectedEvents.length > 0 && consolidated.items.length > 0
+        ? buildShoppingShare({ title: consolidatedTitle, items: consolidated.shareItems })
+        : null,
+    [selectedEvents.length, consolidated.items.length, consolidated.shareItems, consolidatedTitle],
+  );
+  const consolidatedGrouped = useMemo(
+    () => groupShoppingItems(consolidated.items),
+    [consolidated.items],
+  );
+  const activeShare = scope === "consolidado" ? consolidatedShare : share;
+  const activeWhatsappHref = useMemo(() => {
+    if (scope === "consolidado") {
+      if (!consolidatedShare || consolidated.shareItems.length === 0) return null;
+      return shoppingWhatsappHref(
+        null,
+        shoppingShareText({ title: consolidatedTitle, items: consolidated.shareItems }),
+      );
+    }
+    if (!list || !share) return null;
+    return shoppingWhatsappHref(null, shoppingShareText({ title: listTitle, items: list.items }));
+  }, [scope, consolidatedShare, consolidated.shareItems, consolidatedTitle, list, share, listTitle]);
+
+  function switchScope(next: ShoppingScope) {
+    setScope(next);
+    setPrintMode(false);
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev);
+        if (next === "consolidado") params.set("modo", "consolidado");
+        else params.delete("modo");
+        return params;
+      },
+      { replace: true },
+    );
+  }
 
   const serviceSummary = useMemo(() => {
     if (!selectedEvent) return "";
@@ -249,11 +346,11 @@ export function ShoppingPage() {
   const orderTotal = (order: PurchaseOrder) =>
     order.items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
 
-  if (printMode && share) {
+  if (printMode && activeShare) {
     return (
       <ShoppingPrintView
-        eventDate={selectedEvent?.eventDate}
-        sheet={share}
+        eventDate={scope === "evento" ? selectedEvent?.eventDate : null}
+        sheet={activeShare}
         onBack={() => setPrintMode(false)}
       />
     );
@@ -264,55 +361,273 @@ export function ShoppingPage() {
     <div className="shopping-screen">
       <PageHeader
         title="Lista de compras"
-        subtitle="Sale del menú del evento, ya escalada a las porciones de cada receta."
+        subtitle={
+          scope === "consolidado"
+            ? "Suma insumos de varios eventos en un rango y descuenta bodega una sola vez."
+            : "Sale del menú del evento, ya escalada a las porciones de cada receta."
+        }
         actions={
           <div className="page-actions">
-            {list && share ? (
+            {activeShare ? (
               <>
                 <button type="button" className="btn" onClick={() => setPrintMode(true)}>
                   Imprimir
                 </button>
-                <a
-                  className="btn"
-                  href={shoppingWhatsappHref(null, shoppingShareText({ title: listTitle, items: list.items }))}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  WhatsApp lista
-                </a>
+                {activeWhatsappHref ? (
+                  <a
+                    className="btn"
+                    href={activeWhatsappHref}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    WhatsApp lista
+                  </a>
+                ) : null}
               </>
             ) : null}
-            <button
-              type="button"
-              className="btn"
-              disabled={!selectedId || busy || emptyMenu}
-              onClick={() => void regenerate()}
-            >
-              Regenerar desde el menú
-            </button>
-            {canBuy ? (
-              <button
-                type="button"
-                className="btn primary"
-                disabled={!selectedId || busy || !list || remaining === 0}
-                onClick={() => void createOrders()}
-              >
-                Crear orden con lo pendiente
-              </button>
-            ) : null}
-            {canBuy ? (
-              <button
-                type="button"
+            {scope === "consolidado" ? (
+              <Link
                 className="btn"
-                disabled={!list || busy}
-                onClick={() => void markAllDone()}
+                to={`/produccion-semanal?desde=${encodeURIComponent(startDate)}&hasta=${encodeURIComponent(endDate)}`}
               >
-                Marcar todo como comprado
-              </button>
-            ) : null}
+                Producción semanal
+              </Link>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={!selectedId || busy || emptyMenu}
+                  onClick={() => void regenerate()}
+                >
+                  Regenerar desde el menú
+                </button>
+                {canBuy ? (
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={!selectedId || busy || !list || remaining === 0}
+                    onClick={() => void createOrders()}
+                  >
+                    Crear orden con lo pendiente
+                  </button>
+                ) : null}
+                {canBuy ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={!list || busy}
+                    onClick={() => void markAllDone()}
+                  >
+                    Marcar todo como comprado
+                  </button>
+                ) : null}
+              </>
+            )}
           </div>
         }
       />
+
+      <div className="chips" style={{ marginBottom: 16 }}>
+        <button
+          type="button"
+          className={`chip ${scope === "evento" ? "on" : ""}`}
+          onClick={() => switchScope("evento")}
+        >
+          Por evento
+        </button>
+        <button
+          type="button"
+          className={`chip ${scope === "consolidado" ? "on" : ""}`}
+          onClick={() => switchScope("consolidado")}
+        >
+          Consolidada por fechas
+        </button>
+      </div>
+
+      {scope === "consolidado" ? (
+        <>
+          <section className="panel" style={{ marginBottom: 16 }}>
+            <div className="grid-2">
+              <label className="field">
+                <span className="field-label">Desde</span>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Hasta</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                />
+              </label>
+            </div>
+            <div className="stack" style={{ gap: 8, marginTop: 12 }}>
+              <label className="inline-row" style={{ alignItems: "center" }}>
+                <input
+                  type="checkbox"
+                  checked={subtractStock}
+                  onChange={(e) => setSubtractStock(e.target.checked)}
+                />
+                Descontar stock actual en bodega (una sola vez sobre el total)
+              </label>
+              <label className="inline-row" style={{ alignItems: "center" }}>
+                <input
+                  type="checkbox"
+                  checked={includeDrafts}
+                  onChange={(e) => setIncludeDrafts(e.target.checked)}
+                />
+                Incluir eventos en borrador
+              </label>
+            </div>
+            {rangeEvents.length > 0 ? (
+              <div style={{ marginTop: 14 }}>
+                <strong style={{ display: "block", marginBottom: 6 }}>
+                  Eventos en el rango ({selectedEvents.length}/{rangeEvents.length} incluidos)
+                </strong>
+                <div className="stack" style={{ gap: 6 }}>
+                  {rangeEvents.map((ev) => (
+                    <label
+                      key={ev.id}
+                      className="inline-row"
+                      style={{ justifyContent: "space-between", gap: 8 }}
+                    >
+                      <span className="inline-row" style={{ alignItems: "center" }}>
+                        <input
+                          type="checkbox"
+                          checked={!excludedIds.has(ev.id)}
+                          onChange={(e) => toggleEvent(ev.id, e.target.checked)}
+                        />
+                        <span>
+                          <Link to={`/eventos/${ev.id}`}>{ev.title}</Link> · {ev.clientName} ·{" "}
+                          {formatDate(ev.eventDate)}
+                        </span>
+                      </span>
+                      <StatusBadge status={ev.status} />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ) : !loading ? (
+              <p className="meta" style={{ marginTop: 12 }}>
+                No hay eventos activos en este rango de fechas.
+              </p>
+            ) : null}
+          </section>
+
+          {error || detailError ? <div className="error-box">{error || detailError}</div> : null}
+          {loading || loadingDetails ? (
+            <div className="loading">Cargando menús y stock…</div>
+          ) : selectedEvents.length === 0 ? (
+            <EmptyState
+              title="Sin eventos seleccionados"
+              description="Ajusta las fechas o marca al menos un evento del rango."
+              actionTo="/eventos"
+              actionLabel="Ir a eventos"
+            />
+          ) : consolidated.items.length === 0 ? (
+            <EmptyState
+              title="Sin insumos para comprar"
+              description="Los eventos seleccionados no tienen recetas con ingredientes."
+              actionTo="/eventos"
+              actionLabel="Revisar eventos"
+            />
+          ) : (
+            <div className="stack">
+              <div className="stat-grid">
+                <div className="stat">
+                  <strong>{selectedEvents.length}</strong>
+                  <span>Eventos</span>
+                </div>
+                <div className="stat">
+                  <strong>{consolidated.shareItems.length}</strong>
+                  <span>Ítems por comprar</span>
+                </div>
+                <div className="stat">
+                  <strong>{consolidated.coveredCount}</strong>
+                  <span>Cubiertos por bodega</span>
+                </div>
+                {canBuy ? (
+                  <div className="stat">
+                    <strong>{consolidated.netEstimate > 0 ? formatMoney(consolidated.netEstimate) : "—"}</strong>
+                    <span>Estimado neto</span>
+                  </div>
+                ) : null}
+              </div>
+
+              {consolidatedGrouped.map((group) => {
+                const groupShareItems = consolidated.shareItems.filter(
+                  (item) => (item.supplierId ?? null) === group.supplierId,
+                );
+                const text = shoppingShareText(
+                  { title: consolidatedTitle, items: consolidated.shareItems },
+                  { supplierId: group.supplierId },
+                );
+                const phone = supplierSharePhone(suppliers, group.supplierId);
+                const wa = shoppingWhatsappHref(phone, text);
+                return (
+                  <section key={group.supplierId ?? "none"} className="panel">
+                    <div className="page-header" style={{ marginBottom: 8 }}>
+                      <h2 style={{ margin: 0 }}>{group.name}</h2>
+                      {groupShareItems.length > 0 ? (
+                        <a
+                          className="btn"
+                          href={wa}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={
+                            phone
+                              ? `Enviar por WhatsApp a ${group.name}`
+                              : `Enviar por WhatsApp la parte de ${group.name}`
+                          }
+                        >
+                          WhatsApp
+                        </a>
+                      ) : null}
+                    </div>
+                    <div className="stack" style={{ gap: 10 }}>
+                      {group.items.map((item) => (
+                        <div key={item.ingredientId} className="check-row" style={{ alignItems: "flex-start" }}>
+                          <div style={{ flex: 1 }}>
+                            <div>
+                              <strong>
+                                {item.toBuyQty > 0 ? `${item.toBuyQty} ${item.unit}` : "0 (en bodega)"}
+                              </strong>{" "}
+                              {item.name}
+                              {canBuy && item.estimatedCost != null && item.toBuyQty > 0 ? (
+                                <span className="meta"> · ~{formatMoney(item.estimatedCost)}</span>
+                              ) : null}
+                              {item.toBuyQty <= 0 ? (
+                                <span className="badge tone-good" style={{ marginLeft: 8 }}>
+                                  Cubierto por bodega
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="meta">
+                              Necesidad total: {item.totalNeed} {item.unit}
+                              {subtractStock && item.coveredByStock > 0
+                                ? ` · bodega cubre ${item.coveredByStock} ${item.unit}`
+                                : ""}
+                              {item.events.length > 0
+                                ? ` · ${item.events.map((ev) => `${ev.eventTitle}: ${ev.quantity} ${ev.unit}`).join(" / ")}`
+                                : ""}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
 
       <div className="panel" style={{ marginBottom: 16 }}>
         <FormSelect events={events} selectedId={selectedId} onChange={setSelectedId} />
@@ -516,10 +831,15 @@ export function ShoppingPage() {
           )}
         </section>
       ) : null}
+        </>
+      )}
     </div>
-    {share ? (
+    {activeShare ? (
       <div className="shopping-print-only print-page day-sheet shopping-sheet" aria-hidden="true">
-        <ShoppingPrintBody eventDate={selectedEvent?.eventDate} sheet={share} />
+        <ShoppingPrintBody
+          eventDate={scope === "evento" ? selectedEvent?.eventDate : null}
+          sheet={activeShare}
+        />
       </div>
     ) : null}
     </>

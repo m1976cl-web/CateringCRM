@@ -1214,7 +1214,8 @@ table.data th {
     background: #fff;
   }
   .print-actions,
-  .quote-sheet-hint {
+  .quote-sheet-hint,
+  .no-print {
     display: none !important;
   }
   .print-page,

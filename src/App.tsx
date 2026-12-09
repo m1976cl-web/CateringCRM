@@ -14,6 +14,7 @@ import { QuotesPage } from "./pages/QuotesPage";
 import { QuotePrintPage } from "./pages/QuotePrintPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { ProductionPage } from "./pages/ProductionPage";
+import { WeekProductionPage } from "./pages/WeekProductionPage";
 import { DaySheetPage } from "./pages/DaySheetPage";
 import { CollectionsPage } from "./pages/CollectionsPage";
 import { PublicQuotePage } from "./pages/PublicQuotePage";
@@ -38,6 +39,7 @@ export default function App() {
           <Route path="/proveedores" element={<SuppliersPage />} />
           <Route path="/compras" element={<ShoppingPage />} />
           <Route path="/compras/:eventId" element={<ShoppingPage />} />
+          <Route path="/produccion-semanal" element={<WeekProductionPage />} />
           <Route path="/cotizaciones" element={<QuotesPage />} />
           <Route path="/cobranza" element={<CollectionsPage />} />
           <Route path="/ajustes" element={<SettingsPage />} />
