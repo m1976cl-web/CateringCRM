@@ -4,6 +4,8 @@ CRM simple para una pequeña empresa de catering: clientes, eventos, recetas, li
 
 Pensado para equipos con poco conocimiento técnico: formularios claros, textos en español y pocos pasos por tarea. Funciona en móvil y se puede instalar como app (PWA).
 
+> **Manual completo:** consulta el [**Manual de uso de CateringCRM**](./docs/manual-de-usuario.md) para ver guías paso a paso por pantalla, permisos por rol, compras consolidadas, cotizaciones, reportes y respaldos. Se actualiza junto con cada avance de la plataforma.
+
 ## Qué incluye
 
 - **Clientes** — ficha con contacto y notas
@@ -172,7 +174,8 @@ supabase/migrations/ SQL para proyecto Supabase
 netlify/functions/   API REST (modo Netlify)
 db/                  Drizzle schema
 shared/              tipos y lógica (lista de compras, estados)
+docs/                manual de usuario (actualizado en cada PR)
 public/icons/        iconos PWA
 ```
 
-Para agentes de código, ver [`AGENTS.md`](./AGENTS.md).
+Para documentación de uso, ver [`docs/manual-de-usuario.md`](./docs/manual-de-usuario.md). Para agentes de código, ver [`AGENTS.md`](./AGENTS.md).

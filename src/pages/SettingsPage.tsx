@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   api,
   canClearAllData,
@@ -386,6 +387,11 @@ export function SettingsPage() {
       <PageHeader
         title="Ajustes"
         subtitle="Empresa, acceso del equipo, nube y respaldos."
+        actions={
+          <Link to="/manual" className="btn">
+            Manual de uso
+          </Link>
+        }
       />
       {error ? <div className="error-box">{error}</div> : null}
       {msg ? <p className="meta">{msg}</p> : null}

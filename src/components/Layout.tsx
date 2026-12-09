@@ -25,6 +25,7 @@ const catalogLinks = [
   { to: "/ingredientes", label: "Ingredientes" },
   { to: "/proveedores", label: "Proveedores" },
   { to: "/ajustes", label: "Ajustes" },
+  { to: "/manual", label: "Manual" },
 ];
 
 const modeTone: Record<string, string> = {

@@ -19,6 +19,7 @@ import { DaySheetPage } from "./pages/DaySheetPage";
 import { CollectionsPage } from "./pages/CollectionsPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { PublicQuotePage } from "./pages/PublicQuotePage";
+import { ManualPage } from "./pages/ManualPage";
 
 export default function App() {
   return (
@@ -45,6 +46,7 @@ export default function App() {
           <Route path="/cobranza" element={<CollectionsPage />} />
           <Route path="/reportes" element={<ReportsPage />} />
           <Route path="/ajustes" element={<SettingsPage />} />
+          <Route path="/manual" element={<ManualPage />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Route>
