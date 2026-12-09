@@ -46,3 +46,10 @@ Smoke: `GET /api/health`, `GET /api/dashboard`.
 - Textos UI en español.
 - No comentarios que narren lo obvio.
 - Helpers de API en `netlify/functions/_shared/` (no importar un handler desde otro).
+
+## Manual de uso (actualización obligatoria con cada avance)
+
+- El manual de usuario oficial vive en [`docs/manual-de-usuario.md`](./docs/manual-de-usuario.md).
+- **Regla obligatoria en cada PR / avance:** si tu cambio agrega, elimina o modifica rutas, pantallas, formularios, roles/permisos, reglas de negocio visibles (estados, alertas, descuentos de stock, versiones), reportes o ajustes, **actualiza [`docs/manual-de-usuario.md`](./docs/manual-de-usuario.md) en el mismo commit/PR**.
+- Añade siempre una fila al final en la tabla **Registro de actualizaciones** de `docs/manual-de-usuario.md` indicando fecha, PR/resumen del cambio y secciones tocadas.
+- Si agregas nuevas variables de entorno, migraciones o comandos de desarrollo, actualiza también [`README.md`](./README.md).
