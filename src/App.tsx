@@ -20,10 +20,13 @@ import { CollectionsPage } from "./pages/CollectionsPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { PublicQuotePage } from "./pages/PublicQuotePage";
 import { ManualPage } from "./pages/ManualPage";
+import { PwaUpdateBanner } from "./components/PwaUpdateBanner";
 
 export default function App() {
   return (
-    <Routes>
+    <>
+      <PwaUpdateBanner />
+      <Routes>
       <Route path="/p/:token" element={<PublicQuotePage />} />
       <Route element={<AuthenticatedApp />}>
         <Route path="/cotizaciones/:id/imprimir" element={<QuotePrintPage />} />
@@ -51,6 +54,7 @@ export default function App() {
         </Route>
       </Route>
     </Routes>
+    </>
   );
 }
 

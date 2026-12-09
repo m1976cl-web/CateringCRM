@@ -1124,6 +1124,22 @@ table.data th {
   color: var(--danger);
 }
 
+.banner-info {
+  background: rgba(29, 106, 138, 0.12);
+  border: 1px solid rgba(29, 106, 138, 0.32);
+  color: var(--info);
+}
+
+.pwa-update-banner {
+  max-width: 1144px;
+  margin: 12px auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .nav-group {
   display: flex;
   flex-wrap: wrap;
