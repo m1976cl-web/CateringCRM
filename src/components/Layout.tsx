@@ -16,6 +16,7 @@ const operationLinks = [
   { to: "/produccion-semanal", label: "Producción" },
   { to: "/cotizaciones", label: "Cotizaciones" },
   { to: "/cobranza", label: "Cobranza" },
+  { to: "/reportes", label: "Reportes" },
 ];
 
 const catalogLinks = [
@@ -40,7 +41,9 @@ export function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const role = user.role;
   const visibleOps = operationLinks.filter((link) => {
-    if (link.to === "/cotizaciones" || link.to === "/cobranza") return canEditQuotes(role);
+    if (link.to === "/cotizaciones" || link.to === "/cobranza" || link.to === "/reportes") {
+      return canEditQuotes(role);
+    }
     return true;
   });
   const visibleCatalog = catalogLinks.filter((link) => {
