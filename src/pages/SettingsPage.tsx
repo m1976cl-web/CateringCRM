@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   api,
   canClearAllData,
+  canMigrateToCloud,
   canRestoreBackup,
   formatDate,
   getDataMode,
@@ -9,12 +10,15 @@ import {
   type AuthUser,
 } from "../api";
 import {
+  collectionsHaveBusinessData,
   describeRestore,
   readBackupCollections,
+  readStoredCompanySettings,
   recordBackupDownloaded,
   validateBackup,
   type BackupCollections,
 } from "../backup";
+import { buildCloudMigrationPlan } from "../../shared/cloudMigration";
 import { setSessionToken } from "../session";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useAuth } from "../components/AuthGate";
@@ -36,6 +40,7 @@ export function SettingsPage() {
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const cloudFileRef = useRef<HTMLInputElement>(null);
   const [users, setUsers] = useState<AuthUser[]>([]);
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
@@ -48,12 +53,24 @@ export function SettingsPage() {
   const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
   const [hasRecovery, setHasRecovery] = useState(false);
   const [pendingRestore, setPendingRestore] = useState<{ raw: string; message: string } | null>(null);
+  const [pendingCloudUpload, setPendingCloudUpload] = useState<{
+    collections: BackupCollections;
+    message: string;
+  } | null>(null);
+  const [migratingCloud, setMigratingCloud] = useState(false);
   const [cloudUrl, setCloudUrl] = useState(
     () => getRuntimeCloudConfig()?.url || getEnvCloudConfig().url,
   );
   const [cloudKey, setCloudKey] = useState(() => getRuntimeCloudConfig()?.anonKey ?? "");
   const [newRole, setNewRole] = useState<TeamRole>("ventas");
   const canUsers = canManageUsers(user.role);
+  const hasLocalDeviceData = (() => {
+    try {
+      return collectionsHaveBusinessData(readBackupCollections(localStorage));
+    } catch {
+      return false;
+    }
+  })();
 
   useEffect(() => {
     void (async () => {
@@ -246,6 +263,81 @@ export function SettingsPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo restaurar");
       setMsg("");
+    }
+  }
+
+  async function prepareCloudMigration(collections: BackupCollections, sourceLabel: string) {
+    if (!canMigrateToCloud(mode) || !backupAllowed()) return;
+    try {
+      const planned = buildCloudMigrationPlan(collections);
+      if (!planned.ok) {
+        setError(planned.error);
+        setMsg("");
+        return;
+      }
+      const cloudEmpty = await api.isEmpty();
+      if (!cloudEmpty) {
+        setError(
+          "La nube ya tiene datos. Para evitar duplicados, solo se puede migrar cuando la nube está vacía.",
+        );
+        setMsg("");
+        return;
+      }
+      setError("");
+      setMsg("");
+      setPendingCloudUpload({
+        collections,
+        message: describeRestore(null, collections, sourceLabel),
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo preparar la migración a la nube.");
+      setMsg("");
+    }
+  }
+
+  async function onMigrateDeviceToCloud() {
+    try {
+      const localData = readBackupCollections(localStorage);
+      localData.companySettings = readStoredCompanySettings(localStorage);
+      await prepareCloudMigration(localData, "este dispositivo");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudieron leer los datos de este dispositivo.");
+    }
+  }
+
+  async function onMigrateFileToCloud(file: File) {
+    try {
+      const text = await file.text();
+      const result = validateBackup(text);
+      if (!result.ok) {
+        setError(result.error);
+        setMsg("");
+        return;
+      }
+      await prepareCloudMigration(result.backup.collections, formatDate(result.backup.exportedAt));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo leer el archivo");
+      setMsg("");
+    }
+  }
+
+  async function confirmCloudMigration() {
+    const pending = pendingCloudUpload;
+    if (!pending || !canMigrateToCloud(mode) || !backupAllowed()) return;
+    setPendingCloudUpload(null);
+    setMigratingCloud(true);
+    try {
+      const summary = await api.importCloudBackup(pending.collections);
+      setSettings(await api.getCompanySettings());
+      setMsg(
+        `Migración completada: ${summary.clients} cliente(s), ${summary.recipes} receta(s), ${summary.events} evento(s) y ${summary.quotes} cotización(es) subidos a la nube.`,
+      );
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo subir el respaldo a la nube.");
+      setMsg("");
+    } finally {
+      setMigratingCloud(false);
     }
   }
 
@@ -644,12 +736,51 @@ export function SettingsPage() {
                 </p>
               ) : (
                 <p className="meta" style={{ marginTop: 12 }}>
-                  Restaurar un archivo solo está disponible cuando los datos viven en este
-                  dispositivo. En la nube o en el servidor, cargar un archivo podría dejar los datos
-                  del equipo a medias si algo falla. Descarga el respaldo para guardarlo. Para
-                  recuperarlo, abre la app sin nube y usa Restaurar.
+                  Restaurar reemplazando todo solo aplica en modo local. En modo nube puedes subir
+                  datos cuando la base esté vacía.
                 </p>
               )}
+              {canMigrateToCloud(mode) ? (
+                <div style={{ marginTop: 16 }}>
+                  <h3>Migrar datos a la nube (base vacía)</h3>
+                  <p className="meta">
+                    Sube los datos que probaste en este dispositivo o un archivo <code>.json</code>{" "}
+                    de respaldo. Solo se ejecuta si la nube aún no tiene clientes, eventos ni
+                    recetas, para no duplicar registros.
+                  </p>
+                  <div className="form-actions">
+                    {hasLocalDeviceData ? (
+                      <button
+                        type="button"
+                        className="btn primary"
+                        disabled={migratingCloud}
+                        onClick={() => void onMigrateDeviceToCloud()}
+                      >
+                        {migratingCloud ? "Subiendo…" : "Subir datos de este dispositivo"}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={migratingCloud}
+                      onClick={() => cloudFileRef.current?.click()}
+                    >
+                      {migratingCloud ? "Subiendo…" : "Subir respaldo (.json) a la nube"}
+                    </button>
+                    <input
+                      ref={cloudFileRef}
+                      type="file"
+                      accept="application/json,.json"
+                      hidden
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void onMigrateFileToCloud(f);
+                        e.target.value = "";
+                      }}
+                    />
+                  </div>
+                </div>
+              ) : null}
             </>
           ) : (
             <p className="meta">Solo administración puede descargar o restaurar el respaldo.</p>
@@ -675,6 +806,15 @@ export function SettingsPage() {
         confirmLabel="Restaurar"
         onCancel={() => setPendingRestore(null)}
         onConfirm={confirmRestore}
+      />
+      <ConfirmDialog
+        open={Boolean(pendingCloudUpload)}
+        title="Subir datos a la nube"
+        message={pendingCloudUpload?.message ?? ""}
+        confirmLabel="Subir a la nube"
+        danger={false}
+        onCancel={() => setPendingCloudUpload(null)}
+        onConfirm={() => void confirmCloudMigration()}
       />
       <ConfirmDialog
         open={Boolean(removeUser)}
