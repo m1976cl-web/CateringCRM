@@ -62,6 +62,11 @@ import type {
   ShoppingList,
   Supplier,
 } from "./api";
+import {
+  DEFAULT_COMPANY_SETTINGS,
+  normalizeCompanySettings,
+  type CompanySettings,
+} from "../shared/companySettings";
 import type { PublicQuoteView } from "./publicQuote";
 import { getSupabase } from "./supabase";
 
@@ -2157,6 +2162,7 @@ export const cloud = {
       teamUsers,
       shoppingLists,
       stockMovements,
+      companySettings,
     ] = await Promise.all([
       cloud.listClients(),
       cloud.listSuppliers(),
@@ -2168,6 +2174,7 @@ export const cloud = {
       cloud.authListUsers(),
       listCloudShoppingLists(),
       listAllCloudMovements(),
+      cloud.getCompanySettings().catch(() => null),
     ]);
     const events = [];
     for (const summary of summaries) events.push(await cloud.getEvent(summary.id));
@@ -2187,7 +2194,59 @@ export const cloud = {
       ingredientPrices: [],
       payments: [],
       seq: {},
+      companySettings,
     };
+  },
+
+  async getCompanySettings(): Promise<CompanySettings> {
+    const { data, error } = await getSupabase()
+      .from("company_settings")
+      .select("*")
+      .eq("id", 1)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return { ...DEFAULT_COMPANY_SETTINGS };
+    const row = data as {
+      company_name?: string;
+      phone?: string;
+      email?: string;
+      address?: string;
+      quote_notes?: string;
+      quote_validity_days?: number;
+      add_iva?: boolean;
+      iva_rate?: number;
+    };
+    return normalizeCompanySettings({
+      companyName: row.company_name,
+      phone: row.phone,
+      email: row.email,
+      address: row.address,
+      quoteNotes: row.quote_notes,
+      quoteValidityDays: row.quote_validity_days,
+      addIva: row.add_iva,
+      ivaRate: row.iva_rate,
+    });
+  },
+
+  async saveCompanySettings(settings: CompanySettings): Promise<CompanySettings> {
+    const next = normalizeCompanySettings(settings);
+    const { error } = await getSupabase().from("company_settings").upsert(
+      {
+        id: 1,
+        company_name: next.companyName,
+        phone: next.phone,
+        email: next.email,
+        address: next.address,
+        quote_notes: next.quoteNotes,
+        quote_validity_days: next.quoteValidityDays,
+        add_iva: next.addIva,
+        iva_rate: next.ivaRate,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" },
+    );
+    if (error) throw new Error(error.message);
+    return next;
   },
 
   async cancelPurchaseOrder(id: number): Promise<PurchaseOrder> {

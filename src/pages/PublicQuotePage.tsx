@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api, formatDate, formatMoney } from "../api";
 import type { PublicQuoteView } from "../publicQuote";
-import { quoteTaxBreakdown, loadCompanySettings } from "../settings";
+import { loadCompanySettings, normalizeCompanySettings, quoteTaxBreakdown } from "../settings";
 import { QUOTE_STATUS_LABELS } from "../../shared/types";
 import { calendarDay, isQuoteOfferOpen } from "../../shared/quoteOffer";
 
@@ -14,7 +14,11 @@ export function PublicQuotePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
-  const settings = loadCompanySettings();
+  const localSettings = loadCompanySettings();
+  const effectiveSettings = useMemo(
+    () => (quote?.company ? normalizeCompanySettings(quote.company) : localSettings),
+    [quote?.company, localSettings],
+  );
 
   useEffect(() => {
     let alive = true;
@@ -34,8 +38,8 @@ export function PublicQuotePage() {
   }, [token]);
 
   const tax = useMemo(
-    () => (quote ? quoteTaxBreakdown(quote.total, settings) : null),
-    [quote, settings],
+    () => (quote ? quoteTaxBreakdown(quote.total, effectiveSettings) : null),
+    [quote, effectiveSettings],
   );
 
   async function respond(action: "accept" | "reject") {
@@ -78,7 +82,16 @@ export function PublicQuotePage() {
     <div className="print-page" style={{ maxWidth: 720, margin: "0 auto", padding: 16 }}>
       <header className="print-header">
         <div>
-          <p className="print-company-meta">{settings.companyName || "CateringCRM"}</p>
+          <p className="print-company-meta">
+            {effectiveSettings.companyName || "CateringCRM"}
+          </p>
+          {effectiveSettings.phone || effectiveSettings.email || effectiveSettings.address ? (
+            <p className="meta" style={{ margin: "2px 0 0" }}>
+              {[effectiveSettings.phone, effectiveSettings.email, effectiveSettings.address]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          ) : null}
           <h1 style={{ margin: "4px 0 0", fontFamily: "Fraunces, Georgia, serif" }}>
             Cotización {quote.quoteNumber || `#${quote.id}`}
           </h1>
@@ -149,7 +162,7 @@ export function PublicQuotePage() {
           <h3 style={{ marginTop: 0 }}>Versiones de esta cotización</h3>
           <ul className="meta" style={{ marginBottom: 0 }}>
             {history.map((revision) => {
-              const revisionTotal = quoteTaxBreakdown(revision.total, settings).total;
+              const revisionTotal = quoteTaxBreakdown(revision.total, effectiveSettings).total;
               return (
                 <li key={revision.version}>
                   Versión {revision.version} · {formatDate(revision.quoteDate)} · {formatMoney(revisionTotal)} ·{" "}
@@ -162,10 +175,19 @@ export function PublicQuotePage() {
         </section>
       ) : null}
 
-      {quote.notes ? (
+      {quote.notes || effectiveSettings.quoteNotes ? (
         <section style={{ marginTop: 16 }}>
-          <h3>Notas</h3>
-          <p style={{ whiteSpace: "pre-wrap" }}>{quote.notes}</p>
+          {quote.notes ? (
+            <>
+              <h3>Notas</h3>
+              <p style={{ whiteSpace: "pre-wrap" }}>{quote.notes}</p>
+            </>
+          ) : null}
+          {effectiveSettings.quoteNotes ? (
+            <p className="meta" style={{ whiteSpace: "pre-wrap", marginTop: quote.notes ? 8 : 0 }}>
+              {effectiveSettings.quoteNotes}
+            </p>
+          ) : null}
         </section>
       ) : null}
 

@@ -78,6 +78,7 @@ export function CollectionsPage() {
         foodCost: q.foodCost,
         payments: q.payments,
         dueDate: q.dueDate,
+        validUntil: q.validUntil,
         lastContactedAt: new Date().toISOString(),
       });
       setMsg("Marcado como contactado.");

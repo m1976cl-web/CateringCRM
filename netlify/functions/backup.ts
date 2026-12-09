@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../../db";
 import {
   clients,
+  companySettings,
   eventRecipes,
   eventServices,
   events,
@@ -20,6 +21,7 @@ import {
   suppliers,
   teamUsers,
 } from "../../db/schema";
+import { normalizeCompanySettings } from "../../shared/companySettings";
 import { canManageUsers } from "../../shared/roles";
 import { denyIfCannot } from "./_shared/auth";
 import { json } from "./_shared/http";
@@ -63,6 +65,7 @@ export default async (req: Request) => {
     orderRows,
     orderItems,
     userRows,
+    settingsRows,
   ] = await Promise.all([
     db.select().from(clients),
     db.select().from(suppliers),
@@ -115,6 +118,7 @@ export default async (req: Request) => {
         updatedAt: teamUsers.updatedAt,
       })
       .from(teamUsers),
+    db.select().from(companySettings).where(eq(companySettings.id, 1)).limit(1),
   ]);
 
   const linksByRecipe = groupBy(recipeLinks, (row) => row.recipeId);
@@ -216,6 +220,7 @@ export default async (req: Request) => {
     teamSessions: [],
     teamRecovery: null,
     seq: {},
+    companySettings: settingsRows[0] ? normalizeCompanySettings(settingsRows[0]) : null,
   });
 };
 
