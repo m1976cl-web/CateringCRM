@@ -476,21 +476,43 @@ export function QuotesPage() {
           {editingQuote ? (
             <>
               <div className="form-actions">
-                <Link className="btn" to={`/cotizaciones/${editingQuote.id}/imprimir`}>
-                  Ver para imprimir / PDF
-                </Link>
-                <a
-                  className="btn"
-                  href={quoteShareHref(
-                    editingQuote,
-                    events.find((ev) => ev.id === editingQuote.eventId)?.eventDate,
-                    settings,
-                  )}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Enviar por WhatsApp
-                </a>
+                {editingQuote.items.length > 0 ? (
+                  <Link className="btn" to={`/cotizaciones/${editingQuote.id}/imprimir`}>
+                    Ver para imprimir / PDF
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled
+                    title="La cotización no tiene ítems; agrégale alguno para imprimirla o generar el PDF."
+                  >
+                    Ver para imprimir / PDF
+                  </button>
+                )}
+                {editingQuote.items.length > 0 ? (
+                  <a
+                    className="btn"
+                    href={quoteShareHref(
+                      editingQuote,
+                      events.find((ev) => ev.id === editingQuote.eventId)?.eventDate,
+                      settings,
+                    )}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Enviar por WhatsApp
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled
+                    title="La cotización no tiene ítems; agrégale alguno para enviarla por WhatsApp."
+                  >
+                    Enviar por WhatsApp
+                  </button>
+                )}
               </div>
               <p className="meta">Estos botones usan la cotización guardada.</p>
             </>

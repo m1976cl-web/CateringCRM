@@ -141,6 +141,11 @@ export function shoppingShareText(
   return lines.join("\n");
 }
 
+/** Sin grupos no hay ítems que enviar ni imprimir: esconde o deshabilita las acciones. */
+export function shoppingSheetHasItems(sheet: ShoppingShareSheet | null | undefined): boolean {
+  return sheet != null && !sheet.empty;
+}
+
 export function supplierSharePhone(
   suppliers: readonly { id: number; phone?: string | null }[],
   supplierId: number | null,

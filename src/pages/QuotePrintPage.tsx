@@ -91,16 +91,34 @@ function QuotePrintSheet() {
     publicUrl: quote.publicToken ? publicQuoteUrl(quote.publicToken) : null,
   });
   const whatsappHref = quoteWhatsappHref(quote.clientPhone, message);
+  const hasItems = quote.items.length > 0;
 
   return (
     <div className="print-page quote-sheet">
       <div className="print-actions">
-        <button type="button" className="btn primary" onClick={() => window.print()}>
+        <button
+          type="button"
+          className="btn primary"
+          onClick={() => window.print()}
+          disabled={!hasItems}
+          title={hasItems ? undefined : "La cotización no tiene ítems que imprimir."}
+        >
           Imprimir / Guardar PDF
         </button>
-        <a className="btn" href={whatsappHref} target="_blank" rel="noreferrer">
-          Enviar por WhatsApp
-        </a>
+        {hasItems ? (
+          <a className="btn" href={whatsappHref} target="_blank" rel="noreferrer">
+            Enviar por WhatsApp
+          </a>
+        ) : (
+          <button
+            type="button"
+            className="btn"
+            disabled
+            title="Agrega ítems a la cotización para enviarla por WhatsApp."
+          >
+            Enviar por WhatsApp
+          </button>
+        )}
         <Link className="btn" to="/cotizaciones">
           Volver
         </Link>

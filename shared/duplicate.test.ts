@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COPY_CREATED_NOTICE, duplicateEvent, duplicateQuote } from "./duplicate";
+import { COPY_CREATED_NOTICE, copyEventTitle, duplicateEvent, duplicateQuote } from "./duplicate";
 import type { EventDuplicateSource, QuoteDuplicateSource } from "./duplicate";
 
 /** Datos de prueba. No son registros del CRM. */
@@ -65,7 +65,7 @@ describe("duplicateEvent", () => {
     const copy = duplicateEvent(source);
 
     expect(copy.clientId).toBe(source.clientId);
-    expect(copy.title).toBe(source.title);
+    expect(copy.title).toBe("Almuerzo de prueba (copia)");
     expect(copy.location).toBe(source.location);
     expect(copy.attendees).toBe(source.attendees);
     expect(copy.services).toEqual(source.services);
@@ -113,6 +113,36 @@ describe("duplicateEvent", () => {
     expect(source.dietaryTags).toEqual(["mariscos"]);
     expect(source.eventDate).toBe("2026-06-12T16:00:00.000Z");
     expect(source.status).toBe("confirmado");
+  });
+});
+
+describe("copyEventTitle", () => {
+  it("agrega el sufijo una sola vez", () => {
+    expect(copyEventTitle("Almuerzo de prueba")).toBe("Almuerzo de prueba (copia)");
+  });
+
+  it("no repite el sufijo si el título ya termina en «(copia)»", () => {
+    expect(copyEventTitle("Boda (copia)")).toBe("Boda (copia)");
+    expect(copyEventTitle("Boda (copia)   ")).toBe("Boda (copia)");
+  });
+
+  it("maneja espacios finales y títulos vacíos", () => {
+    expect(copyEventTitle("Boda   ")).toBe("Boda (copia)");
+    expect(copyEventTitle("   ")).toBe("");
+    expect(copyEventTitle("")).toBe("");
+  });
+
+  it("respeta el largo máximo de 200 caracteres", () => {
+    const long = "x".repeat(250);
+    const copy = copyEventTitle(long);
+    expect(copy.length).toBeLessThanOrEqual(200);
+    expect(copy.endsWith(" (copia)")).toBe(true);
+    expect(copy.startsWith("x".repeat(192))).toBe(true);
+  });
+
+  it("una copia de una copia no acumula sufijos", () => {
+    const once = copyEventTitle("Boda");
+    expect(copyEventTitle(once)).toBe(once);
   });
 });
 

@@ -91,21 +91,43 @@ export function QuotesListPanel({
                   <button type="button" className="btn primary" onClick={() => onEdit(q)}>
                     Editar
                   </button>
-                  <Link className="btn" to={`/cotizaciones/${q.id}/imprimir`}>
-                    Ver para imprimir / PDF
-                  </Link>
-                  <a
-                    className="btn"
-                    href={quoteShareHref(
-                      q,
-                      events.find((ev) => ev.id === q.eventId)?.eventDate,
-                      settings,
-                    )}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Enviar por WhatsApp
-                  </a>
+                  {q.items.length > 0 ? (
+                    <Link className="btn" to={`/cotizaciones/${q.id}/imprimir`}>
+                      Ver para imprimir / PDF
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled
+                      title="La cotización no tiene ítems; agrégale alguno para imprimirla o generar el PDF."
+                    >
+                      Ver para imprimir / PDF
+                    </button>
+                  )}
+                  {q.items.length > 0 ? (
+                    <a
+                      className="btn"
+                      href={quoteShareHref(
+                        q,
+                        events.find((ev) => ev.id === q.eventId)?.eventDate,
+                        settings,
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Enviar por WhatsApp
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled
+                      title="La cotización no tiene ítems; agrégale alguno para enviarla por WhatsApp."
+                    >
+                      Enviar por WhatsApp
+                    </button>
+                  )}
                   <button type="button" className="btn" onClick={() => onCopyLink(q)}>
                     Copiar enlace
                   </button>

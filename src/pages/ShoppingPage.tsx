@@ -26,6 +26,7 @@ import {
   groupShoppingItems,
   shoppingShareText,
   shoppingWhatsappHref,
+  shoppingSheetHasItems,
   supplierSharePhone,
   type ShoppingShareSheet,
 } from "../../shared/shoppingShare";
@@ -201,7 +202,11 @@ export function ShoppingPage() {
     () => groupShoppingItems(consolidated.items),
     [consolidated.items],
   );
-  const activeShare = scope === "consolidado" ? consolidatedShare : share;
+  // Sin ítems no hay nada que enviar ni imprimir: se ocultan WhatsApp e Imprimir.
+  const activeShare = useMemo(() => {
+    const candidate = scope === "consolidado" ? consolidatedShare : share;
+    return shoppingSheetHasItems(candidate) ? candidate : null;
+  }, [scope, consolidatedShare, share]);
   const activeWhatsappHref = useMemo(() => {
     if (scope === "consolidado") {
       if (!consolidatedShare || consolidated.shareItems.length === 0) return null;
@@ -858,7 +863,13 @@ function ShoppingPrintView({
   return (
     <div className="print-page day-sheet shopping-sheet">
       <div className="print-actions">
-        <button type="button" className="btn primary" onClick={() => window.print()}>
+        <button
+          type="button"
+          className="btn primary"
+          onClick={() => window.print()}
+          disabled={sheet.empty}
+          title={sheet.empty ? "La lista no tiene ítems que imprimir." : undefined}
+        >
           Imprimir
         </button>
         <button type="button" className="btn" onClick={onBack}>
