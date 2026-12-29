@@ -5,6 +5,7 @@ import {
   groupShoppingBySupplier,
   NO_SUPPLIER_LABEL,
   shoppingShareText,
+  shoppingSheetHasItems,
   shoppingWhatsappHref,
   SHOPPING_SHARE_EMPTY,
   supplierSharePhone,
@@ -141,6 +142,20 @@ describe("lista vacía", () => {
     expect(unnamed.empty).toBe(true);
     expect(unnamed.groups).toEqual([]);
     expect(shoppingShareText({ items: null })).toBe(["Lista de compras", "", SHOPPING_SHARE_EMPTY].join("\n"));
+  });
+});
+
+describe("acciones según haya ítems", () => {
+  it("solo habilita enviar/imprimir cuando la hoja tiene ítems", () => {
+    expect(shoppingSheetHasItems(null)).toBe(false);
+    expect(shoppingSheetHasItems(undefined)).toBe(false);
+    expect(shoppingSheetHasItems(buildShoppingShare({ title: "Cena", items: [] }))).toBe(false);
+    expect(
+      shoppingSheetHasItems(
+        buildShoppingShare({ title: "Cena", items: [{ name: "  ", quantity: 1, unit: "kg" }] }),
+      ),
+    ).toBe(false);
+    expect(shoppingSheetHasItems(buildShoppingShare({ title: "Cena", items: priced }))).toBe(true);
   });
 });
 

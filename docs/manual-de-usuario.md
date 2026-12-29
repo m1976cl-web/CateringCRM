@@ -169,7 +169,7 @@ Dentro de cada evento se concentra toda la operación:
    - Hoja del día, Menú, Compras, Cotización, Pagos, Packing, Producción, Stock del menú y Aviso al cliente.
 9. **Acciones del evento:**
    - **Generar lista de compras:** calcula y abre `/compras/:eventId` con los ingredientes escalados del menú.
-   - **Duplicar:** crea una copia del evento (en modo local duplica directo con fecha vacía; en Supabase/Netlify abre el formulario precargado `/eventos/nuevo?duplicar=:id`).
+   - **Duplicar:** crea una copia del evento con el título «Título (copia)» (el sufijo no se repite al duplicar de nuevo) (en modo local duplica directo con fecha vacía; en Supabase/Netlify abre el formulario precargado `/eventos/nuevo?duplicar=:id`).
    - **Abrir Hoja del día / Hoja de producción.**
    - **Cierre al pasar a `realizado`:** si el evento tiene saldo impago, muestra advertencia de cobro pendiente; además, si el menú consume stock de bodega, ofrece descontar el inventario **una sola vez** por evento (si algún ingrediente no alcanza completo, permite **Descontar lo disponible**).
 
@@ -204,7 +204,7 @@ La sección de Compras tiene dos modos intercambiables desde los chips superiore
 2. Marca ítems comprados directamente (los checkboxes están bloqueados para `cocina`).
 3. Usa **Marcar todo como comprado** o **Crear orden con lo pendiente** para agrupar por proveedor.
 4. **Órdenes de compra:** al recibir mercadería de una orden, puedes ingresar **Nº factura**, **Total factura** y las cantidades reales recibidas; al confirmar la recepción, las cantidades ingresadas **suman automáticamente al stock en bodega** del ingrediente y actualizan su historial si corresponde. También puedes cancelar órdenes abiertas.
-5. **Compartir e imprimir:** botón **Imprimir** y envío por **WhatsApp** de la lista completa o separada por proveedor.
+5. **Compartir e imprimir:** botón **Imprimir** y envío por **WhatsApp** de la lista completa o separada por proveedor. Si la lista no tiene ítems, **Imprimir** y **WhatsApp lista** se ocultan (y el **Imprimir** de la vista de impresión queda deshabilitado) porque no hay nada que enviar.
 
 ### Modo 2: Consolidada por fechas
 1. Define el rango **Desde / Hasta**, activa **Incluir borradores** si lo necesitas y marca/desmarca eventos específicos.
@@ -231,7 +231,8 @@ La sección de Compras tiene dos modos intercambiables desde los chips superiore
    - Usa los botones rápidos **`+ 30%`** o **`+ 50%`**, o **`Agregar abono`** con monto y medio de pago (`efectivo`, `transferencia`, `tarjeta`, `otro`).
 5. **Versionado y duplicación:**
    - **`Nueva versión`**: crea una nueva revisión (`-v2`, `-v3`, etc.) y reemplaza los enlaces públicos anteriores para evitar confusiones del cliente.
-   - **`Duplicar`**: crea una copia en borrador (`v1`) para reutilizar en otro evento.
+   - **`Duplicar`**: crea una copia en borrador (`v1`) para reutilizar en otro evento (en modo local también crea el evento copiado con el título «Título (copia)»).
+   - **Cotizaciones sin ítems:** los botones **Imprimir / Guardar PDF** y **Enviar por WhatsApp** quedan deshabilitados hasta que la cotización tenga al menos un ítem.
 6. **Envío al cliente:**
    - **Ver para imprimir / PDF** (`/cotizaciones/:id/imprimir`): formato limpio para guardar en PDF.
    - **Enviar por WhatsApp**: prepara el mensaje con resumen y enlace público.
@@ -316,5 +317,6 @@ Cada mejora o cambio funcional debe añadir una fila aquí indicando fecha, alca
 | --- | --- | --- | --- |
 | 2026-12-09 | Base completa (Fases 1–5, PRs #31–#34) | Creación inicial del manual completo: roles, bodega y movimientos, producción semanal, compras consolidadas, cotizaciones con versiones y `/p/:token`, cobranza, reportes/CSV y migración guiada a Supabase. | Todas (secciones 1–14) |
 | 2026-12-09 | Acceso en la app (`/manual`) | Se agregó la ruta `/manual`, el enlace **Manual** en el menú principal (visible para todos los roles), el botón **Manual de uso** en `/ajustes` y buscador interactivo conectado directo a `docs/manual-de-usuario.md`. | Sección 3, Registro de actualizaciones |
+| 2026-12-29 | Ajustes de usabilidad (QA polish) | Acciones **WhatsApp/Imprimir** de la lista de compras (por evento y consolidada) se ocultan sin ítems; acciones de imprimir/WhatsApp de cotizaciones sin ítems quedan deshabilitadas; al duplicar un evento (o su copia local desde una cotización) el título recibe « (copia)» una sola vez. | Secciones 7, 9 y 10, Registro de actualizaciones |
 | 2026-12-09 | Actualización PWA automática | La app verifica despliegues nuevos al volver a la pestaña y recarga automáticamente (o muestra el botón **Actualizar ahora** si estás editando un campo). | Sección 3, Registro de actualizaciones |
 | 2026-12-29 | Migración `014_audit_rls_grants_demo_login.sql` | El acceso de prueba queda desactivado por defecto (se activa con `DEMO_LOGIN=true` o `VITE_DEMO_LOGIN=true`) y el RPC demo se revoca al rol anónimo. Los datos de la empresa (`company_settings`) solo pueden editarse con rol **Administración**; lectura sigue disponible para todo el equipo. | Sección 3 (Iniciar sesión y modo prueba), Registro de actualizaciones |

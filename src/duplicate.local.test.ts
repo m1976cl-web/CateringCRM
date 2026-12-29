@@ -96,6 +96,7 @@ describe("copia en el almacén local", () => {
 
     expect(copiedQuote.id).not.toBe(quote.id);
     expect(copiedEvent.id).not.toBe(event.id);
+    expect(copiedEvent.title).toBe("Almuerzo de prueba (copia)");
     expect(copiedEvent.eventDate).toBe("");
     expect(copiedEvent.status).toBe("borrador");
     expect(copiedEvent.stockConsumed).toBe(false);
@@ -132,8 +133,12 @@ describe("copia en el almacén local", () => {
 
     const eventCopy = await local.duplicateEvent(event.id);
     expect(eventCopy.id).not.toBe(event.id);
+    expect(eventCopy.title).toBe("Almuerzo de prueba (copia)");
     expect(eventCopy.eventDate).toBe("");
     expect(eventCopy.status).toBe("borrador");
+
+    const eventCopyAgain = await local.duplicateEvent(eventCopy.id);
+    expect(eventCopyAgain.title).toBe("Almuerzo de prueba (copia)");
     const quotesOnCopy = local.listQuotes().filter((row) => row.eventId === eventCopy.id);
     expect(quotesOnCopy).toHaveLength(1);
     expect(quotesOnCopy[0].version).toBe(1);

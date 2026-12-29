@@ -9,6 +9,24 @@ import {
 
 export const COPY_CREATED_NOTICE = "Copia creada";
 
+export const COPY_TITLE_SUFFIX = " (copia)";
+
+/** Límite del título de evento en la base (varchar 200). */
+const EVENT_TITLE_MAX_LENGTH = 200;
+
+/**
+ * Título de la copia: agrega « (copia)» una sola vez, ignora espacios finales
+ * y recorta el título para no superar el largo máximo.
+ */
+export function copyEventTitle(title: string): string {
+  const base = String(title ?? "").replace(/\s+$/, "");
+  if (!base) return base;
+  if (base.endsWith(COPY_TITLE_SUFFIX.trimEnd())) return base;
+  const room = EVENT_TITLE_MAX_LENGTH - COPY_TITLE_SUFFIX.length;
+  const trimmed = base.length > room ? base.slice(0, room) : base;
+  return `${trimmed}${COPY_TITLE_SUFFIX}`;
+}
+
 export type EventDuplicateRecipe = {
   recipeId: number;
   serviceType: ServiceType;
@@ -94,7 +112,7 @@ function cloneItems(items: QuoteItem[]): QuoteItem[] {
 export function duplicateEvent(source: EventDuplicateSource): EventDuplicateDraft {
   return {
     clientId: source.clientId,
-    title: source.title,
+    title: copyEventTitle(source.title),
     eventDate: "",
     location: source.location,
     attendees: source.attendees,
