@@ -11,20 +11,23 @@ describe("login de prueba", () => {
   });
 
   it.each([
-    [undefined, true],
-    [null, true],
-    ["", true],
-    ["  ", true],
+    [undefined, false],
+    [null, false],
+    ["", false],
+    ["  ", false],
     ["false", false],
     ["FALSE", false],
     ["0", false],
     ["off", false],
     ["no", false],
     [" no ", false],
-    ["nope", true],
+    ["nope", false],
     ["true", true],
+    ["TRUE", true],
     ["1", true],
     ["yes", true],
+    ["on", true],
+    [" si ", true],
   ] as const)("parseDemoLoginFlag(%j) → %s", (value, expected) => {
     expect(parseDemoLoginFlag(value)).toBe(expected);
   });

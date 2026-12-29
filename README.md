@@ -28,7 +28,7 @@ Pensado para equipos con poco conocimiento técnico: formularios claros, textos 
 
 **Login de equipo.** La primera visita pide crear un email y contraseña. En la misma pantalla hay **Probar sin contraseña**: entra con un usuario de demostración (`demo@cateringcrm.app`) para recorrer la app online sin clave. Después, las Functions de Netlify exigen sesión. En Supabase, RLS y funciones de auth exigen la misma sesión (la anon key no alcanza para leer tablas). En modo local el login cierra la interfaz.
 
-El acceso de prueba está **activo por defecto** y se oculta solo cuando ya existe un usuario real (email distinto de `demo@cateringcrm.app`). Entra a un CRM vacío: no crea clientes, recetas, eventos ni cotizaciones de ejemplo. Quien lo use ve y puede editar los mismos datos del CRM. Para apagarlo del todo: `DEMO_LOGIN=false` en Netlify, o `VITE_DEMO_LOGIN=false` en el build de Pages. En Supabase, ejecuta en orden los archivos de `supabase/migrations/` (el acceso de prueba lo agrega `007_demo_login.sql`).
+El acceso de prueba está **desactivado por defecto**: solo aparece si lo activas con `DEMO_LOGIN=true` en Netlify o `VITE_DEMO_LOGIN=true` en el build de Pages, y se oculta además cuando ya existe un usuario real (email distinto de `demo@cateringcrm.app`). Entra a un CRM vacío: no crea clientes, recetas, eventos ni cotizaciones de ejemplo. Quien lo use ve y puede editar los mismos datos del CRM. En Supabase, ejecuta en orden los archivos de `supabase/migrations/` (el acceso de prueba lo agrega `007_demo_login.sql` y la migración `014_audit_rls_grants_demo_login.sql` le revoca el acceso anónimo).
 
 **Sin autenticación de clientes finales.** El login es para el equipo de catering, no para invitados.
 
@@ -120,6 +120,7 @@ Sin Supabase, GitHub Pages guarda todo en el `localStorage` de cada teléfono/PC
    11. `011_quote_history.sql` — El enlace público muestra las versiones del evento y no acepta una reemplazada.
    12. `012_event_consumption.sql`
    13. `013_company_settings.sql` — Configuración compartida de la empresa (IVA, datos y condiciones en enlace público).
+   14. `014_audit_rls_grants_demo_login.sql` — Auditoría: revoca el RPC demo para `anon`, otorga privilegios de tabla a `anon, authenticated` (el cliente opera como rol `anon` con sesión de equipo por `x-team-token`, y las tablas siguen protegidas por RLS) y restringe la escritura de `company_settings` al rol admin.
 
 3. En **Project Settings → API**, copia **Project URL** y **anon public** key.
 4. En la app, **Ajustes → Conectar nube**, pega URL y clave y recarga. (Opcional: secrets de GitHub `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` para que el build ya venga conectado.)
@@ -140,7 +141,7 @@ Variables del build de Pages:
 - `VITE_STATIC_ONLY=true` — sin plugin de Netlify
 - `VITE_BASE=/CateringCRM/app/` — JS, CSS, manifest y service worker bajo `/app/`
 - `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` — desde secrets, si existen
-- `VITE_DEMO_LOGIN` — opcional; `false` oculta “Probar sin contraseña”
+- `VITE_DEMO_LOGIN` — opcional; desactivado por defecto, `true` muestra “Probar sin contraseña”
 - `HashRouter` — la ruta va en el hash, compatible con Pages
 
 El artifact queda así:

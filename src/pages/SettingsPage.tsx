@@ -542,10 +542,11 @@ export function SettingsPage() {
             Sesión de {user.name} ({user.email}). En modo servidor, las APIs rechazan peticiones sin
             login. En Supabase, las tablas del CRM y el acceso del equipo exigen esa sesión (RLS);
             la clave anónima ya no alcanza para leer datos. En modo local el login solo cierra la
-            app de este dispositivo. El login incluye “Probar sin contraseña” (usuario{" "}
-            <code>demo@cateringcrm.app</code>). Para datos reales, crea cuentas aquí y desactívalo
-            con <code>DEMO_LOGIN=false</code> en Netlify o <code>VITE_DEMO_LOGIN=false</code> en
-            Pages. En Supabase hay que ejecutar también <code>007_demo_login.sql</code>.
+            app de este dispositivo. El acceso de prueba (“Probar sin contraseña”, usuario{" "}
+            <code>demo@cateringcrm.app</code>) está desactivado por defecto; se activa con{" "}
+            <code>DEMO_LOGIN=true</code> en Netlify o <code>VITE_DEMO_LOGIN=true</code> en Pages.
+            En Supabase hay que ejecutar también <code>007_demo_login.sql</code> y{" "}
+            <code>014_audit_rls_grants_demo_login.sql</code>.
           </p>
           {users.length ? (
             <ul className="checklist">
