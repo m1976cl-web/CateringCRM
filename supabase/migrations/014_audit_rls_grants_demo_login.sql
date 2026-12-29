@@ -9,15 +9,17 @@ REVOKE EXECUTE ON FUNCTION public.crm_auth_demo() FROM anon;
 GRANT EXECUTE ON FUNCTION public.crm_auth_demo() TO authenticated;
 
 -- Hallazgo 2: privilegios de tabla para tablas creadas tras el revoke de default privileges (006).
--- Nota: el cliente actual usa la clave anónima; un GRANT solo a authenticated puede no
--- bastar para el cliente actual, quien aplique la migración debe revisarlo.
+-- Nota: src/supabase.ts opera siempre como rol Postgres anon y envía la sesión de
+-- equipo por x-team-token, sin Supabase Auth. Las 5 tablas tienen RLS habilitado con
+-- políticas que exigen una sesión de equipo válida (como en 001 y 006), por lo que el
+-- GRANT debe incluir anon; otorgarlo solo a authenticated dejaría al cliente sin acceso.
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   public.ingredient_prices,
   public.purchase_orders,
   public.purchase_order_items,
   public.stock_movements,
   public.company_settings
-TO authenticated;
+TO anon, authenticated;
 
 -- Hallazgo 3: company_settings restricto a admin para escritura.
 

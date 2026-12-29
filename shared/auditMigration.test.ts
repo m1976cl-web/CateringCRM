@@ -14,31 +14,55 @@ describe("migración 014_audit_rls_grants_demo_login.sql", () => {
     expect(sql).not.toMatch(/grant\s+execute\s+on\s+function\s+public\.crm_auth_demo\(\)\s+to\s+[^;]*\banon\b/i);
   });
 
-  it("otorga SELECT, INSERT, UPDATE, DELETE de las 5 tablas solo a authenticated", () => {
+  const tables = [
+    "public.ingredient_prices",
+    "public.purchase_orders",
+    "public.purchase_order_items",
+    "public.stock_movements",
+    "public.company_settings",
+  ];
+
+  it("otorga SELECT, INSERT, UPDATE, DELETE de las 5 tablas a anon y authenticated", () => {
     const grant = normalized.match(
-      /grant\s+select,\s*insert,\s*update,\s*delete\s+on\s+table\s+(.*?)\s+to\s+authenticated/,
+      /grant\s+select,\s*insert,\s*update,\s*delete\s+on\s+table\s+(.*?)\s+to\s+anon,\s*authenticated/,
     );
     expect(grant).not.toBeNull();
-    for (const table of [
-      "public.ingredient_prices",
-      "public.purchase_orders",
-      "public.purchase_order_items",
-      "public.stock_movements",
-      "public.company_settings",
-    ]) {
+    for (const table of tables) {
       expect(grant?.[1]).toContain(table);
     }
+  });
+
+  it("las 5 tablas tienen RLS habilitado y políticas de sesión de equipo", () => {
+    const read = (name: string) =>
+      readFileSync(resolve(migDir, name), "utf8").replace(/\s+/g, " ").toLowerCase();
+    const m008 = read("008_ops_features.sql");
+    const m009 = read("009_stock_purchases.sql");
+    const m013 = read("013_company_settings.sql");
+    expect(m008).toContain("alter table public.ingredient_prices enable row level security");
+    expect(m009).toContain("alter table public.purchase_orders enable row level security");
+    expect(m009).toContain("alter table public.purchase_order_items enable row level security");
+    expect(m009).toContain("alter table public.stock_movements enable row level security");
+    expect(m013).toContain("alter table public.company_settings enable row level security");
     for (const table of [
       "public.ingredient_prices",
       "public.purchase_orders",
       "public.purchase_order_items",
       "public.stock_movements",
-      "public.company_settings",
     ]) {
-      expect(sql).not.toMatch(
-        new RegExp(`grant\\s+[^;]*\\b${table.replace(".", "\\.")}\\b[^;]*\\banon\\b`, "i"),
+      expect(m008 + m009).toMatch(
+        new RegExp(
+          `create policy "team_session_all" on ${table.replace(".", "\\.")} for all to anon, authenticated using \\(public\\.crm_is_team_member\\(\\)\\)`,
+        ),
       );
     }
+    // company_settings: la política de 013 la reemplaza 014 con políticas por operación
+    // que siguen exigiendo sesión de equipo válida (member para leer, admin para escribir).
+    expect(m013).toMatch(
+      /create policy "team_session_all" on public\.company_settings for all to anon, authenticated using \(public\.crm_is_team_member\(\)\)/,
+    );
+    expect(normalized).toContain(
+      'create policy "team_session_select" on public.company_settings for select to anon, authenticated using (public.crm_is_team_member())',
+    );
   });
 
   it("company_settings: lectura para el equipo, escritura solo admin, con trigger y función de rol", () => {

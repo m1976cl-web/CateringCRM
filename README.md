@@ -120,7 +120,7 @@ Sin Supabase, GitHub Pages guarda todo en el `localStorage` de cada teléfono/PC
    11. `011_quote_history.sql` — El enlace público muestra las versiones del evento y no acepta una reemplazada.
    12. `012_event_consumption.sql`
    13. `013_company_settings.sql` — Configuración compartida de la empresa (IVA, datos y condiciones en enlace público).
-   14. `014_audit_rls_grants_demo_login.sql` — Auditoría: revoca el RPC demo para `anon`, otorga privilegios de tabla a `authenticated` y restringe la escritura de `company_settings` al rol admin.
+   14. `014_audit_rls_grants_demo_login.sql` — Auditoría: revoca el RPC demo para `anon`, otorga privilegios de tabla a `anon, authenticated` (el cliente opera como rol `anon` con sesión de equipo por `x-team-token`, y las tablas siguen protegidas por RLS) y restringe la escritura de `company_settings` al rol admin.
 
 3. En **Project Settings → API**, copia **Project URL** y **anon public** key.
 4. En la app, **Ajustes → Conectar nube**, pega URL y clave y recarga. (Opcional: secrets de GitHub `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` para que el build ya venga conectado.)
