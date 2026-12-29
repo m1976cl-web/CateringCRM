@@ -36,7 +36,7 @@ En la primera visita (cuando aún no existen usuarios), CateringCRM muestra el f
 
 ### Iniciar sesión y modo prueba
 - Ingresa con tu **Email** y **Contraseña**.
-- Si aún no existe un usuario real y el acceso demo está habilitado, verás el botón **Probar sin contraseña**, que inicia sesión con el usuario de demostración (`demo@cateringcrm.app`) sobre un CRM vacío para explorar la plataforma.
+- El acceso de prueba está **desactivado por defecto**. Si aún no existe un usuario real y alguien lo activa con `DEMO_LOGIN=true` o `VITE_DEMO_LOGIN=true`, verás el botón **Probar sin contraseña**, que inicia sesión con el usuario de demostración (`demo@cateringcrm.app`) sobre un CRM vacío para explorar la plataforma.
 
 ### Recuperar contraseña olvidada
 1. En la pantalla de login, pulsa **Olvidé mi contraseña**.
@@ -317,3 +317,4 @@ Cada mejora o cambio funcional debe añadir una fila aquí indicando fecha, alca
 | 2026-12-09 | Base completa (Fases 1–5, PRs #31–#34) | Creación inicial del manual completo: roles, bodega y movimientos, producción semanal, compras consolidadas, cotizaciones con versiones y `/p/:token`, cobranza, reportes/CSV y migración guiada a Supabase. | Todas (secciones 1–14) |
 | 2026-12-09 | Acceso en la app (`/manual`) | Se agregó la ruta `/manual`, el enlace **Manual** en el menú principal (visible para todos los roles), el botón **Manual de uso** en `/ajustes` y buscador interactivo conectado directo a `docs/manual-de-usuario.md`. | Sección 3, Registro de actualizaciones |
 | 2026-12-09 | Actualización PWA automática | La app verifica despliegues nuevos al volver a la pestaña y recarga automáticamente (o muestra el botón **Actualizar ahora** si estás editando un campo). | Sección 3, Registro de actualizaciones |
+| 2026-12-29 | Migración `014_audit_rls_grants_demo_login.sql` | El acceso de prueba queda desactivado por defecto (se activa con `DEMO_LOGIN=true` o `VITE_DEMO_LOGIN=true`) y el RPC demo se revoca al rol anónimo. Los datos de la empresa (`company_settings`) solo pueden editarse con rol **Administración**; lectura sigue disponible para todo el equipo. | Sección 3 (Iniciar sesión y modo prueba), Registro de actualizaciones |

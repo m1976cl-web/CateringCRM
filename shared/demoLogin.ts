@@ -1,11 +1,11 @@
 export const DEMO_USER_EMAIL = "demo@cateringcrm.app";
 export const DEMO_USER_NAME = "Prueba";
 
-/** Vacío o ausente = habilitado (para poder probar online). false/0/off/no lo apaga. */
+/** Deshabilitado por defecto: solo true con 'true', '1', 'yes', 'on' o 'si' (trim + lowercase). */
 export function parseDemoLoginFlag(raw: string | null | undefined): boolean {
-  if (raw == null || raw.trim() === "") return true;
+  if (raw == null) return false;
   const v = raw.trim().toLowerCase();
-  return v !== "0" && v !== "false" && v !== "off" && v !== "no";
+  return v === "true" || v === "1" || v === "yes" || v === "on" || v === "si";
 }
 
 export function isDemoUserEmail(email: string | null | undefined): boolean {
